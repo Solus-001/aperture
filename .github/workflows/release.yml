@@ -1,0 +1,117 @@
+name: Build & Publish Aperture APK Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build Universal APK & Publish Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Ensure Android SDK 36 & Build-Tools 35.0.0
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests and assemble universal APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
+
+      - name: Prepare release artifacts & verify native LibVLC ABIs
+        id: package
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          APK_NAME="aperture-${TAG}-universal.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+
+          echo "Verifying native LibVLC libraries inside $APK_NAME..."
+          unzip -l "$APK_NAME" | grep -E "lib/.*/libvlc(jni)?\.so"
+          unzip -l "$APK_NAME" | grep -q "lib/arm64-v8a/libvlc.so"
+          unzip -l "$APK_NAME" | grep -q "lib/armeabi-v7a/libvlc.so"
+
+          sha256sum "$APK_NAME" > "${APK_NAME}.sha256"
+          SHA256=$(awk '{print $1}' "${APK_NAME}.sha256")
+          SIZE_BYTES=$(stat -c "%s" "$APK_NAME")
+          SIZE_MIB=$(awk "BEGIN {printf \"%.1f\", ${SIZE_BYTES}/1048576}")
+
+          cat <<EOF > release_notes.md
+          ## Aperture ${TAG}
+
+          Universal Android media player powered by **LibVLC 3.6.5**, **Jetpack Compose**, and **Material 3**.
+
+          ### Highlights
+          - **Universal Codec & Format Support (LibVLC 3.6.5)**: Native \`libvlc.so\` + \`libvlcjni.so\` across all 4 ABIs (\`arm64-v8a\`, \`armeabi-v7a\`, \`x86\`, \`x86_64\`) — MKV, MP4, WEBM, AVI, MOV, TS, FLV, VOB, RMVB, FLAC, OPUS, ALAC, MP3, AAC, OGG, WAV, AC3, DTS, HLS, DASH, and more.
+          - **Material You + 15 Handcrafted Themes**: Dynamic Android 12+ system theming plus Gruvbox Dark/Light, Catppuccin Mocha/Macchiato/Frappé/Latte, Tokyo Night & Storm, Rosé Pine/Moon/Dawn, Nord, Dracula, Kanagawa Wave, and Everforest Dark, OLED Pure Black mode, WCAG AA contrast, and Theme Studio live preview.
+          - **Full VLC+ Playback Controls**: Multi-track audio & subtitles, external SAF subtitles, A/V sync delay, 10-band LibVLC Equalizer with built-in & custom presets, 200% software audio boost, 10 aspect ratios, hardware acceleration & deinterlacing, A–B loop, chapters, bookmarks, 0.25x–4.0x speed, frame-step, PNG snapshots, sleep timer, Picture-in-Picture, and background \`MediaSession\` foreground playback.
+          - **Cinema Gestures**: Left brightness & right volume/boost vertical gauges, horizontal precision seek, configurable double-tap skip, long-press 2x speed hold, and pinch Fit/Fill toggle.
+          - **Network & Local Browsing**: Open HTTP/HTTPS/HLS/DASH/RTSP/RTMP/SMB/FTP/SFTP/UDP/RTP streams, UPnP/SMB/mDNS LAN discovery, saved network shares, SAF folder & file browser, plus dedicated Video, Audio, Browse, Settings, and About tabs.
+
+          ### Installation Notes
+          - **Universal APK**: \`${APK_NAME}\` (debug-signed universal build supporting **Android 8.0 – 16 / API 26–36** across \`arm64-v8a\`, \`armeabi-v7a\`, \`x86\`, and \`x86_64\`).
+          - Enable *Install unknown apps* when sideloading directly on Android.
+
+          ### Checksum
+          \`\`\`text
+          SHA-256: ${SHA256}  ${APK_NAME}
+          Size:    ${SIZE_BYTES} bytes (${SIZE_MIB} MiB)
+          \`\`\`
+          EOF
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.package.outputs.tag }}
+          APK_NAME: ${{ steps.package.outputs.apk_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --title "Aperture ${TAG}" \
+              --notes-file release_notes.md
+            gh release upload "$TAG" "$APK_NAME" "${APK_NAME}.sha256" --clobber
+          else
+            gh release create "$TAG" "$APK_NAME" "${APK_NAME}.sha256" \
+              --target "${GITHUB_SHA}" \
+              --title "Aperture ${TAG}" \
+              --notes-file release_notes.md
+          fi
