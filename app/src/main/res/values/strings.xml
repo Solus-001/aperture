@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aperture</string>
+    <string name="app_tagline">Universal Media Player</string>
+    <string name="notification_channel_playback_name">Media Playback</string>
+    <string name="notification_channel_playback_desc">Active playback controls and status for Aperture</string>
+    <string name="pip_action_play">Play</string>
+    <string name="pip_action_pause">Pause</string>
+    <string name="pip_action_previous">Previous</string>
+    <string name="pip_action_next">Next</string>
+</resources>

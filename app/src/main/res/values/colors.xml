@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="aperture_splash_light">#F6F7FA</color>
+    <color name="aperture_splash_dark">#14151B</color>
+    <color name="aperture_icon_bg">#161822</color>
+    <color name="aperture_icon_primary">#7AA2F7</color>
+    <color name="aperture_icon_accent">#BB9AF7</color>
+</resources>
