@@ -42,12 +42,16 @@ sealed class ApertureDestination(val route: String) {
     }
 
     companion object {
-        val topLevelRoutes: Set<String> = setOf(
-            Video.route,
-            Audio.route,
-            Browse.route,
-            Settings.route,
-            About.route,
-        )
+        // Deferred: building this set here ran while the nested data objects were still
+        // being initialized, and ART handed back a null instance (ExceptionInInitializerError).
+        val topLevelRoutes: Set<String> by lazy {
+            setOf(
+                Video.route,
+                Audio.route,
+                Browse.route,
+                Settings.route,
+                About.route,
+            )
+        }
     }
 }
