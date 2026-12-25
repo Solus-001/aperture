@@ -13,7 +13,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +37,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Gavel
@@ -68,8 +68,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -82,10 +80,12 @@ import dev.solus.aperture.domain.model.ThemeId
 import dev.solus.aperture.theme.AllBuiltInThemes
 import dev.solus.aperture.theme.ApertureCornerShapes
 import dev.solus.aperture.theme.TabularMonoStyle
+import dev.solus.aperture.theme.TactileClayButton
+import dev.solus.aperture.theme.TactileClayCard
 import dev.solus.aperture.theme.apertureColors
-import dev.solus.aperture.theme.aperturePressScale
 import dev.solus.aperture.theme.descriptor
 import dev.solus.aperture.theme.staggeredEntrance
+import dev.solus.aperture.theme.tactileClayWell
 import dev.solus.aperture.ui.components.ApertureLogo
 import dev.solus.aperture.ui.components.CodecBadge
 import dev.solus.aperture.ui.components.CodecBadgeStyle
@@ -120,9 +120,27 @@ private val OpenSourceCredits = listOf(
         url = "https://www.videolan.org/vlc/libvlc.html",
     ),
     OpenSourceCredit(
+        name = "yt-dlp",
+        license = "Unlicense",
+        role = "Web media extractor supporting 1,000+ sites with adaptive resolution picking, direct LibVLC streaming & offline downloads",
+        url = "https://github.com/yt-dlp/yt-dlp",
+    ),
+    OpenSourceCredit(
+        name = "youtubedl-android (JunkFood02)",
+        license = "GPL-3.0",
+        role = "Embedded Android Python, QuickJS & yt-dlp runtime wrapper with self-updating engine support",
+        url = "https://github.com/JunkFood02/youtubedl-android",
+    ),
+    OpenSourceCredit(
+        name = "FFmpeg",
+        license = "LGPL / GPL",
+        role = "High-speed DASH video+audio muxing and lossless/MP3/M4A/OPUS audio extraction for offline downloads",
+        url = "https://ffmpeg.org/",
+    ),
+    OpenSourceCredit(
         name = "Jetpack Compose & Material 3",
         license = "Apache-2.0",
-        role = "Declarative UI toolkit, expressive spring motion & Material You dynamic wallpaper color",
+        role = "Declarative UI toolkit, Tactile Extrusion Claymorphism primitives, spring motion & Material You dynamic color",
         url = "https://developer.android.com/jetpack/compose",
     ),
     OpenSourceCredit(
@@ -161,13 +179,14 @@ private val AudioCodecShowcase = listOf(
 )
 
 private val StreamAndSubShowcase = listOf(
-    "HLS", "DASH", "RTSP", "RTMP", "SMB", "UPnP", "FTP", "SFTP", "ASS/SSA", "SRT", "VTT", "PGS",
+    "YT-DLP", "HLS", "DASH", "RTSP", "RTMP", "SMB", "UPnP", "FTP", "SFTP", "ASS/SSA", "SRT", "VTT", "PGS",
 )
 
 /**
- * Signature About screen for Aperture showcasing the animated iris logo, live LibVLC native
+ * Signature About screen for Aperture showcasing the animated iris logo, live LibVLC & yt-dlp
  * engine details, creator GitHub profile (`Solus-001`), repository (`Solus-001/aperture`) with
- * one-tap open/copy/Issues/Releases links, theme highlight, codec showcase, and licenses sheet.
+ * one-tap open/copy/Issues/Releases links, theme highlight, optional crash-report helper,
+ * codec showcase, and licenses sheet — rendered in Tactile Extrusion Claymorphism.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -176,6 +195,9 @@ fun AboutScreen(
     libVlcVersion: String,
     onOpenThemeStudio: () -> Unit,
     modifier: Modifier = Modifier,
+    ytDlpVersion: String? = null,
+    lastCrashLog: String? = null,
+    onClearCrashLog: () -> Unit = {},
     bottomContentPadding: Dp = 112.dp,
 ) {
     val context = LocalContext.current
@@ -187,6 +209,7 @@ fun AboutScreen(
     var showLicensesSheet by rememberSaveable { mutableStateOf(false) }
     var expandCodecs by rememberSaveable { mutableStateOf(true) }
     var irisTapCount by rememberSaveable { mutableIntStateOf(0) }
+    var crashDismissed by rememberSaveable { mutableStateOf(false) }
 
     val resolvedVlcVersion = libVlcVersion.ifBlank { "3.6.5" }
     val activeDescriptor = activeThemeId.descriptor()
@@ -205,11 +228,12 @@ fun AboutScreen(
         }
     }
 
-    fun copyUrl(url: String, label: String) {
+    fun copyText(text: String, label: String, showFullValue: Boolean = true) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText(label, url))
+        clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
         scope.launch {
-            snackbarHostState.showSnackbar("Copied $label: $url")
+            val message = if (showFullValue) "Copied $label: $text" else "Copied $label to clipboard"
+            snackbarHostState.showSnackbar(message)
         }
     }
 
@@ -232,21 +256,13 @@ fun AboutScreen(
         ) {
             // Hero Header Card
             item(key = "hero") {
-                Box(
+                TactileClayCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .staggeredEntrance(0)
-                        .clip(ApertureCornerShapes.Card)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    scheme.surfaceContainerHigh,
-                                    scheme.surfaceContainer,
-                                ),
-                            ),
-                        )
-                        .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-                        .padding(horizontal = 20.dp, vertical = 24.dp),
+                        .staggeredEntrance(0),
+                    containerColor = scheme.surfaceContainerHigh,
+                    extrusionDepth = 5.dp,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -254,7 +270,9 @@ fun AboutScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(104.dp)
+                                .size(108.dp)
+                                .tactileClayWell(shape = CircleShape)
+                                .padding(6.dp)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.radialGradient(
@@ -263,8 +281,7 @@ fun AboutScreen(
                                             scheme.surfaceContainerLowest,
                                         ),
                                     ),
-                                )
-                                .border(1.dp, scheme.primary.copy(alpha = 0.35f), CircleShape),
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             ApertureLogo(
@@ -286,7 +303,7 @@ fun AboutScreen(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         Text(
-                            text = "Universal Media Player • Crafted for Cinema & Hi-Fi Audio",
+                            text = "Universal Media Player • LibVLC + yt-dlp • Tactile Clay UI",
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -307,20 +324,19 @@ fun AboutScreen(
                                 style = CodecBadgeStyle.STANDARD,
                             )
                             CodecBadge(
-                                label = if (BuildConfig.DEBUG) "DEBUG BUILD" else "RELEASE",
+                                label = if (!ytDlpVersion.isNullOrBlank()) "YT-DLP $ytDlpVersion" else "YT-DLP + FFMPEG",
                                 style = CodecBadgeStyle.STANDARD,
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                        // Material You + 15 Handcrafted Themes interactive highlight chip
-                        GlassPillButton(
+                        TactileClayButton(
                             onClick = onOpenThemeStudio,
                             icon = Icons.Rounded.AutoAwesome,
                             text = "Material You + 15 Handcrafted Themes",
-                            selected = true,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            extrusionDepth = 4.dp,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         )
 
                         if (irisTapCount >= 3) {
@@ -330,6 +346,67 @@ fun AboutScreen(
                                 style = TabularMonoStyle,
                                 color = scheme.primary.copy(alpha = 0.85f),
                             )
+                        }
+                    }
+                }
+            }
+
+            // Optional Last Crash Report Helper (only shown when filesDir/last_crash.txt exists)
+            if (!lastCrashLog.isNullOrBlank() && !crashDismissed) {
+                item(key = "last_crash_card") {
+                    TactileClayCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .staggeredEntrance(1),
+                        containerColor = scheme.errorContainer.copy(alpha = 0.28f),
+                        borderColor = scheme.error.copy(alpha = 0.45f),
+                        extrusionDepth = 3.5.dp,
+                        contentPadding = PaddingValues(14.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.BugReport,
+                                    contentDescription = null,
+                                    tint = scheme.error,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Previous Crash Report Available",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = scheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "Copy diagnostics to share on GitHub Issues.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TactileClayButton(
+                                    onClick = { copyText(lastCrashLog, "crash report", showFullValue = false) },
+                                    icon = Icons.Rounded.ContentCopy,
+                                    text = "Copy Last Crash Report",
+                                    containerColor = scheme.error,
+                                    contentColor = scheme.onError,
+                                    extrusionDepth = 3.dp,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                )
+                                GlassPillButton(
+                                    onClick = {
+                                        onClearCrashLog()
+                                        crashDismissed = true
+                                        scope.launch { snackbarHostState.showSnackbar("Cleared saved crash log") }
+                                    },
+                                    icon = Icons.Rounded.DeleteOutline,
+                                    text = "Clear",
+                                )
+                            }
                         }
                     }
                 }
@@ -352,7 +429,7 @@ fun AboutScreen(
                     handle = "@${ApertureLinks.CREATOR_HANDLE}",
                     url = ApertureLinks.CREATOR_GITHUB_URL,
                     onOpen = { openExternalUrl(ApertureLinks.CREATOR_GITHUB_URL, "GitHub Profile") },
-                    onCopy = { copyUrl(ApertureLinks.CREATOR_GITHUB_URL, "GitHub profile") },
+                    onCopy = { copyText(ApertureLinks.CREATOR_GITHUB_URL, "GitHub profile") },
                     modifier = Modifier.staggeredEntrance(2),
                 )
             }
@@ -363,7 +440,7 @@ fun AboutScreen(
                     repoFullName = ApertureLinks.REPO_FULL_NAME,
                     repoUrl = ApertureLinks.REPO_GITHUB_URL,
                     onOpenRepo = { openExternalUrl(ApertureLinks.REPO_GITHUB_URL, "Aperture Repository") },
-                    onCopyRepo = { copyUrl(ApertureLinks.REPO_GITHUB_URL, "repository URL") },
+                    onCopyRepo = { copyText(ApertureLinks.REPO_GITHUB_URL, "repository URL") },
                     onOpenIssues = { openExternalUrl(ApertureLinks.REPO_ISSUES_URL, "Issues") },
                     onOpenReleases = { openExternalUrl(ApertureLinks.REPO_RELEASES_URL, "Releases") },
                     modifier = Modifier.staggeredEntrance(3),
@@ -380,89 +457,88 @@ fun AboutScreen(
                 )
             }
 
-            // Native LibVLC Engine & Supported Formats Showcase
+            // Native LibVLC + yt-dlp Engine & Supported Formats Showcase
             item(key = "engine_showcase") {
-                Column(
+                TactileClayCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .staggeredEntrance(5)
-                        .clip(ApertureCornerShapes.Card)
-                        .background(scheme.surfaceContainer)
-                        .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .staggeredEntrance(5),
+                    extrusionDepth = 4.dp,
+                    contentPadding = PaddingValues(16.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button) { expandCodecs = !expandCodecs },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button) { expandCodecs = !expandCodecs },
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(ApertureCornerShapes.Thumbnail)
-                                    .background(scheme.primaryContainer.copy(alpha = 0.55f)),
-                                contentAlignment = Alignment.Center,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Memory,
-                                    contentDescription = null,
-                                    tint = scheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(ApertureCornerShapes.Thumbnail)
+                                        .background(scheme.primaryContainer.copy(alpha = 0.55f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Memory,
+                                        contentDescription = null,
+                                        tint = scheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = "LibVLC + yt-dlp + FFmpeg",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = scheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "LibVLC $resolvedVlcVersion • Universal Decoding & Web Extraction",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
-                            Column {
-                                Text(
-                                    text = "LibVLC Native Engine",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = scheme.onSurface,
-                                )
-                                Text(
-                                    text = "Version $resolvedVlcVersion • Universal Hardware & Software Decoding",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+
+                            Icon(
+                                imageVector = if (expandCodecs) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = if (expandCodecs) "Collapse codecs" else "Expand codecs",
+                                tint = scheme.onSurfaceVariant,
+                            )
                         }
 
-                        Icon(
-                            imageVector = if (expandCodecs) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = if (expandCodecs) "Collapse codecs" else "Expand codecs",
-                            tint = scheme.onSurfaceVariant,
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = expandCodecs,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut(),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            HorizontalDivider(color = extended.cardBorder)
-                            FormatChipGroup(
-                                title = "Video & Containers",
-                                chips = VideoCodecShowcase,
-                                accentFirstCount = 4,
-                            )
-                            FormatChipGroup(
-                                title = "Audio & Lossless",
-                                chips = AudioCodecShowcase,
-                                accentFirstCount = 3,
-                            )
-                            FormatChipGroup(
-                                title = "Streams, LAN & Subtitles",
-                                chips = StreamAndSubShowcase,
-                                accentFirstCount = 2,
-                            )
+                        AnimatedVisibility(
+                            visible = expandCodecs,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                HorizontalDivider(color = extended.cardBorder)
+                                FormatChipGroup(
+                                    title = "Video & Containers",
+                                    chips = VideoCodecShowcase,
+                                    accentFirstCount = 4,
+                                )
+                                FormatChipGroup(
+                                    title = "Audio & Lossless",
+                                    chips = AudioCodecShowcase,
+                                    accentFirstCount = 3,
+                                )
+                                FormatChipGroup(
+                                    title = "Web, Streams, LAN & Subtitles",
+                                    chips = StreamAndSubShowcase,
+                                    accentFirstCount = 3,
+                                )
+                            }
                         }
                     }
                 }
@@ -470,60 +546,56 @@ fun AboutScreen(
 
             // Open-Source Licenses & Credits Row Card
             item(key = "licenses_card") {
-                val interactionSource = remember { MutableInteractionSource() }
-                Row(
+                TactileClayCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .staggeredEntrance(6)
-                        .aperturePressScale(interactionSource, pressedScale = 0.985f)
-                        .clip(ApertureCornerShapes.Card)
-                        .background(scheme.surfaceContainer)
-                        .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            role = Role.Button,
-                        ) { showLicensesSheet = true }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        .staggeredEntrance(6),
+                    extrusionDepth = 4.dp,
+                    onClick = { showLicensesSheet = true },
+                    contentPadding = PaddingValues(16.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(ApertureCornerShapes.Thumbnail)
-                            .background(scheme.secondaryContainer.copy(alpha = 0.7f)),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(ApertureCornerShapes.Thumbnail)
+                                .background(scheme.secondaryContainer.copy(alpha = 0.7f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Gavel,
+                                contentDescription = null,
+                                tint = scheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "Open-Source Licenses & Credits",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = scheme.onSurface,
+                            )
+                            Text(
+                                text = "LibVLC (LGPLv2.1), yt-dlp, youtubedl-android, FFmpeg, Compose, Room & Coil",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Icon(
-                            imageVector = Icons.Rounded.Gavel,
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = scheme.onSecondaryContainer,
-                            modifier = Modifier.size(20.dp),
+                            tint = scheme.onSurfaceVariant,
                         )
                     }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "Open-Source Licenses & Credits",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = scheme.onSurface,
-                        )
-                        Text(
-                            text = "LibVLC (LGPLv2.1), Jetpack Compose, Material 3, Room, Coil & Coroutines",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = scheme.onSurfaceVariant,
-                    )
                 }
             }
 
@@ -557,66 +629,68 @@ fun AboutScreen(
             containerColor = scheme.surfaceContainerLow,
             shape = ApertureCornerShapes.Sheet,
         ) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 20.dp),
+                contentPadding = PaddingValues(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Gavel,
-                        contentDescription = null,
-                        tint = scheme.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Gavel,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Text(
+                            text = "Open-Source Licenses & Credits",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = scheme.onSurface,
+                        )
+                    }
+                }
+
+                item {
                     Text(
-                        text = "Open-Source Licenses & Credits",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = scheme.onSurface,
+                        text = "Aperture stands on the shoulders of world-class open-source multimedia and Android libraries.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
                     )
                 }
 
-                Text(
-                    text = "Aperture stands on the shoulders of world-class open-source multimedia and Android libraries.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-
-                OpenSourceCredits.forEach { credit ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(ApertureCornerShapes.Thumbnail)
-                            .background(scheme.surfaceContainer)
-                            .border(1.dp, extended.cardBorder, ApertureCornerShapes.Thumbnail)
-                            .clickable(role = Role.Button) {
-                                openExternalUrl(credit.url, credit.name)
-                            }
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                items(OpenSourceCredits.size) { index ->
+                    val credit = OpenSourceCredits[index]
+                    TactileClayCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = ApertureCornerShapes.Thumbnail,
+                        extrusionDepth = 3.dp,
+                        onClick = { openExternalUrl(credit.url, credit.name) },
+                        contentPadding = PaddingValues(12.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = credit.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = scheme.onSurface,
+                                )
+                                CodecBadge(label = credit.license, style = CodecBadgeStyle.ACCENT)
+                            }
                             Text(
-                                text = credit.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = scheme.onSurface,
+                                text = credit.role,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
                             )
-                            CodecBadge(label = credit.license, style = CodecBadgeStyle.ACCENT)
                         }
-                        Text(
-                            text = credit.role,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
@@ -634,114 +708,101 @@ private fun GitHubProfileCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val extended = MaterialTheme.apertureColors
-    val interactionSource = remember { MutableInteractionSource() }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.985f)
-            .clip(ApertureCornerShapes.Card)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        scheme.primaryContainer.copy(alpha = 0.34f),
-                        scheme.surfaceContainer,
-                    ),
-                ),
-            )
-            .border(1.dp, scheme.primary.copy(alpha = 0.38f), ApertureCornerShapes.Card)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onOpen,
-            )
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    TactileClayCard(
+        modifier = modifier.fillMaxWidth(),
+        containerColor = scheme.surfaceContainerHigh,
+        borderColor = scheme.primary.copy(alpha = 0.34f),
+        extrusionDepth = 4.5.dp,
+        onClick = onOpen,
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(scheme.primary.copy(alpha = 0.16f))
-                    .border(1.5.dp, scheme.primary.copy(alpha = 0.65f), CircleShape),
-                contentAlignment = Alignment.Center,
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Person,
-                    contentDescription = null,
-                    tint = scheme.primary,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .tactileClayWell(shape = CircleShape)
+                        .padding(4.dp)
+                        .clip(CircleShape)
+                        .background(scheme.primary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = displayName,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.Verified,
+                            contentDescription = "Creator",
+                            tint = scheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                     Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = scheme.onSurface,
+                        text = "$handle • Creator & Maintainer",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = url,
+                        style = TabularMonoStyle,
+                        color = scheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+
+                IconButton(onClick = onCopy) {
                     Icon(
-                        imageVector = Icons.Rounded.Verified,
-                        contentDescription = "Creator",
-                        tint = scheme.primary,
-                        modifier = Modifier.size(16.dp),
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = "Copy GitHub profile URL",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp),
                     )
                 }
-                Text(
-                    text = "$handle • Creator & Maintainer",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-                Text(
-                    text = url,
-                    style = TabularMonoStyle,
-                    color = scheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
 
-            IconButton(onClick = onCopy) {
-                Icon(
-                    imageVector = Icons.Rounded.ContentCopy,
-                    contentDescription = "Copy GitHub profile URL",
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TactileClayButton(
+                    onClick = onOpen,
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    text = "View GitHub Profile",
+                    extrusionDepth = 3.5.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+                )
+                GlassPillButton(
+                    onClick = onCopy,
+                    icon = Icons.Rounded.ContentCopy,
+                    text = "Copy URL",
                 )
             }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            GlassPillButton(
-                onClick = onOpen,
-                icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                text = "View GitHub Profile",
-                selected = true,
-            )
-            GlassPillButton(
-                onClick = onCopy,
-                icon = Icons.Rounded.ContentCopy,
-                text = "Copy URL",
-            )
         }
     }
 }
@@ -758,112 +819,103 @@ private fun GitHubRepositoryCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val extended = MaterialTheme.apertureColors
-    val interactionSource = remember { MutableInteractionSource() }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.985f)
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onOpenRepo,
-            )
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    TactileClayCard(
+        modifier = modifier.fillMaxWidth(),
+        extrusionDepth = 4.dp,
+        onClick = onOpenRepo,
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(ApertureCornerShapes.Thumbnail)
-                    .background(scheme.tertiaryContainer.copy(alpha = 0.65f)),
-                contentAlignment = Alignment.Center,
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Code,
-                    contentDescription = null,
-                    tint = scheme.onTertiaryContainer,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(ApertureCornerShapes.Thumbnail)
+                        .background(scheme.tertiaryContainer.copy(alpha = 0.65f)),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Code,
+                        contentDescription = null,
+                        tint = scheme.onTertiaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = repoFullName,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        CodecBadge(label = "PUBLIC", style = CodecBadgeStyle.STANDARD)
+                    }
                     Text(
-                        text = repoFullName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = scheme.onSurface,
+                        text = repoUrl,
+                        style = TabularMonoStyle,
+                        color = scheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    CodecBadge(label = "PUBLIC", style = CodecBadgeStyle.STANDARD)
                 }
-                Text(
-                    text = repoUrl,
-                    style = TabularMonoStyle,
-                    color = scheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+
+                IconButton(onClick = onCopyRepo) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = "Copy repository URL",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
 
-            IconButton(onClick = onCopyRepo) {
-                Icon(
-                    imageVector = Icons.Rounded.ContentCopy,
-                    contentDescription = "Copy repository URL",
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp),
+            Text(
+                text = "Source code, issue tracker, and per-ABI ARM64 & ARMv7 release builds for Aperture on GitHub.",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TactileClayButton(
+                    onClick = onOpenRepo,
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    text = "Open Repo",
+                    extrusionDepth = 3.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                )
+                GlassPillButton(
+                    onClick = onOpenIssues,
+                    icon = Icons.Rounded.BugReport,
+                    text = "Issues",
+                )
+                GlassPillButton(
+                    onClick = onOpenReleases,
+                    icon = Icons.Rounded.NewReleases,
+                    text = "Releases",
+                )
+                GlassPillButton(
+                    onClick = onCopyRepo,
+                    icon = Icons.Rounded.ContentCopy,
+                    text = "Copy",
                 )
             }
-        }
-
-        Text(
-            text = "Source code, issue tracker, and release builds for Aperture on GitHub.",
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
-        )
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            GlassPillButton(
-                onClick = onOpenRepo,
-                icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                text = "Open Repo",
-                selected = true,
-            )
-            GlassPillButton(
-                onClick = onOpenIssues,
-                icon = Icons.Rounded.BugReport,
-                text = "Issues",
-            )
-            GlassPillButton(
-                onClick = onOpenReleases,
-                icon = Icons.Rounded.NewReleases,
-                text = "Releases",
-            )
-            GlassPillButton(
-                onClick = onCopyRepo,
-                icon = Icons.Rounded.ContentCopy,
-                text = "Copy",
-            )
         }
     }
 }
@@ -876,88 +928,81 @@ private fun ThemeShowcaseCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val extended = MaterialTheme.apertureColors
-    val interactionSource = remember { MutableInteractionSource() }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.985f)
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onOpenThemeStudio,
-            )
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    TactileClayCard(
+        modifier = modifier.fillMaxWidth(),
+        extrusionDepth = 4.dp,
+        onClick = onOpenThemeStudio,
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(ApertureCornerShapes.Thumbnail)
-                    .background(scheme.primaryContainer.copy(alpha = 0.65f)),
-                contentAlignment = Alignment.Center,
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Palette,
-                    contentDescription = null,
-                    tint = scheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Active Theme: $activeThemeName",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = activeThemeSubtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = "Open Theme Studio",
-                tint = scheme.onSurfaceVariant,
-            )
-        }
-
-        // Miniature palette dots across built-in themes
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AllBuiltInThemes.take(10).forEach { theme ->
                 Box(
                     modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(theme.previewPrimary)
-                        .border(1.dp, theme.previewBackground, CircleShape),
+                        .size(40.dp)
+                        .clip(ApertureCornerShapes.Thumbnail)
+                        .background(scheme.primaryContainer.copy(alpha = 0.65f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Active Theme: $activeThemeName",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = activeThemeSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = "Open Theme Studio",
+                    tint = scheme.onSurfaceVariant,
                 )
             }
-            Spacer(modifier = Modifier.width(2.dp))
-            Text(
-                text = "+5 more",
-                style = TabularMonoStyle,
-                color = scheme.onSurfaceVariant,
-            )
+
+            // Miniature palette dots across built-in themes inside a recessed clay well
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tactileClayWell(shape = ApertureCornerShapes.Pill)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AllBuiltInThemes.take(10).forEach { theme ->
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(theme.previewPrimary)
+                            .border(1.dp, theme.previewBackground, CircleShape),
+                    )
+                }
+                Spacer(modifier = Modifier.width(2.dp))
+                Text(
+                    text = "+5 more",
+                    style = TabularMonoStyle,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

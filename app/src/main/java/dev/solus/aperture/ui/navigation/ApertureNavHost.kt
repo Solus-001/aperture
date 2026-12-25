@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,9 +59,10 @@ import dev.solus.aperture.ui.video.VideoLibraryScreen
 import dev.solus.aperture.ui.video.VideoLibraryViewModel
 import kotlinx.coroutines.flow.SharedFlow
 
-enum class ExternalPlaybackTarget {
-    VIDEO_PLAYER,
-    AUDIO_SHEET,
+sealed interface ExternalPlaybackTarget {
+    data object VideoPlayer : ExternalPlaybackTarget
+    data object AudioSheet : ExternalPlaybackTarget
+    data class BrowseYtDlpResolve(val url: String) : ExternalPlaybackTarget
 }
 
 /**
@@ -96,13 +98,16 @@ fun ApertureNavHost(
     val browseViewModel: BrowseViewModel = viewModel(
         factory = BrowseViewModel.factory(
             mediaRepository = container.mediaRepository,
+            preferencesRepository = container.preferencesRepository,
             vlcDiscoverer = container.vlcDiscoverer,
+            ytDlpManager = container.ytDlpManager,
         ),
     )
     val settingsViewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
             preferencesRepository = container.preferencesRepository,
             mediaRepository = container.mediaRepository,
+            ytDlpManager = container.ytDlpManager,
             clearThumbnailCacheAction = container::clearThumbnailCache,
         ),
     )
@@ -110,6 +115,7 @@ fun ApertureNavHost(
     val playerController = container.playerController
     val playerState by playerController.uiState.collectAsStateWithLifecycle()
     val preferences by settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val ytDlpVersion by settingsViewModel.ytDlpVersion.collectAsStateWithLifecycle()
 
     var audioSheetExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -123,7 +129,6 @@ fun ApertureNavHost(
         onVideoPlayerActiveChanged(isVideoPlayerRoute)
     }
 
-    // Close audio sheet if playback stops completely
     LaunchedEffect(playerState.hasMedia) {
         if (!playerState.hasMedia) {
             audioSheetExpanded = false
@@ -139,12 +144,29 @@ fun ApertureNavHost(
         }
     }
 
-    // Handle external ACTION_VIEW / ACTION_SEND playback launches from MainActivity
+    fun navigateToTopTab(route: String) {
+        if (route != currentRoute) {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
+    // Handle external ACTION_VIEW / ACTION_SEND launches from MainActivity
     LaunchedEffect(externalLaunchEvents) {
         externalLaunchEvents.collect { target ->
             when (target) {
-                ExternalPlaybackTarget.VIDEO_PLAYER -> openVideoPlayer()
-                ExternalPlaybackTarget.AUDIO_SHEET -> audioSheetExpanded = true
+                ExternalPlaybackTarget.VideoPlayer -> openVideoPlayer()
+                ExternalPlaybackTarget.AudioSheet -> audioSheetExpanded = true
+                is ExternalPlaybackTarget.BrowseYtDlpResolve -> {
+                    audioSheetExpanded = false
+                    navigateToTopTab(ApertureDestination.Browse.route)
+                    browseViewModel.startExternalYtDlpResolve(target.url)
+                }
             }
         }
     }
@@ -158,9 +180,9 @@ fun ApertureNavHost(
         currentRoute != ApertureDestination.Equalizer.route
 
     val bottomContentPadding = when {
-        showBottomBar && showMiniPlayer -> 186.dp
-        showBottomBar -> 112.dp
-        showMiniPlayer -> 104.dp
+        showBottomBar && showMiniPlayer -> 190.dp
+        showBottomBar -> 116.dp
+        showMiniPlayer -> 108.dp
         else -> 28.dp
     }
 
@@ -237,13 +259,25 @@ fun ApertureNavHost(
                 )
             }
 
-            // TAB 3: BROWSE
+            // TAB 3: BROWSE (Direct Streams + yt-dlp + LAN + SMB + SAF + History)
             composable(ApertureDestination.Browse.route) {
                 BrowseScreen(
                     viewModel = browseViewModel,
                     onPlayStreamUrl = { url, title ->
                         playerController.playStreamUrl(rawUrl = url, title = title)
                         openVideoPlayer()
+                    },
+                    onPlayYtDlpStream = { info, option, audioOnly ->
+                        playerController.playYtDlpStream(
+                            info = info,
+                            option = option,
+                            startAsAudioOnly = audioOnly,
+                        )
+                        if (audioOnly) {
+                            audioSheetExpanded = true
+                        } else {
+                            openVideoPlayer()
+                        }
                     },
                     onPlayMediaItem = { item, queue ->
                         val startIdx = queue.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
@@ -280,11 +314,18 @@ fun ApertureNavHost(
 
             // TAB 5: ABOUT
             composable(ApertureDestination.About.route) {
+                var crashLog by remember { mutableStateOf(container.readLastCrashLog()) }
                 AboutScreen(
                     activeThemeId = preferences.themeId,
                     libVlcVersion = playerState.libVlcVersion.ifBlank { playerController.libVlcVersion },
                     onOpenThemeStudio = {
                         navController.navigate(ApertureDestination.ThemeStudio.route)
+                    },
+                    ytDlpVersion = ytDlpVersion,
+                    lastCrashLog = crashLog,
+                    onClearCrashLog = {
+                        container.clearLastCrashLog()
+                        crashLog = null
                     },
                     bottomContentPadding = bottomContentPadding,
                 )
@@ -300,6 +341,7 @@ fun ApertureNavHost(
                     onToggleReduceMotion = settingsViewModel::setReduceMotion,
                     onToggleHaptics = settingsViewModel::setHapticsEnabled,
                     onNavigateBack = { navController.popBackStack() },
+                    onToggleTactileClay = settingsViewModel::setTactileClayEnabled,
                 )
             }
 
@@ -492,17 +534,7 @@ fun ApertureNavHost(
                 FloatingBottomBar(
                     items = DefaultApertureNavItems,
                     selectedId = currentRoute,
-                    onSelect = { item ->
-                        if (item.id != currentRoute) {
-                            navController.navigate(item.id) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                    },
+                    onSelect = { item -> navigateToTopTab(item.id) },
                 )
             }
         }

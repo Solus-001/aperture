@@ -10,6 +10,8 @@ import dev.solus.aperture.domain.model.MediaItem
 import dev.solus.aperture.domain.model.MediaType
 import dev.solus.aperture.domain.model.PlayerUiState
 import dev.solus.aperture.domain.model.RepeatMode
+import dev.solus.aperture.domain.model.YtDlpFormatOption
+import dev.solus.aperture.domain.model.YtDlpMediaInfo
 import dev.solus.aperture.domain.preferences.PreferencesRepository
 import dev.solus.aperture.domain.preferences.UserPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -123,6 +125,14 @@ class PlayerController(
     private val _statusMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val statusMessages: SharedFlow<String> = _statusMessages.asSharedFlow()
 
+    private data class StreamPlaybackExtras(
+        val httpHeaders: Map<String, String> = emptyMap(),
+        val companionAudioUrl: String? = null,
+        val subtitleUrls: Map<String, String> = emptyMap(),
+    )
+
+    private val streamExtrasByUri = LinkedHashMap<String, StreamPlaybackExtras>()
+
     private var savedSpeedBeforeBoost: Float? = null
     private var persistenceJob: Job? = null
 
@@ -214,6 +224,70 @@ class PlayerController(
             mediaRepository.recordStreamHistory(normalized, displayTitle)
         }
         playItem(item, startAsAudioOnly = startAsAudioOnly)
+    }
+
+    /**
+     * Plays a direct stream extracted by `yt-dlp`, forwarding custom HTTP headers
+     * (`User-Agent`, `Referer`), attaching any adaptive DASH companion audio URL via
+     * `IMedia.Slave.Type.Audio`, and wiring available remote subtitle tracks.
+     */
+    fun playYtDlpStream(
+        info: YtDlpMediaInfo,
+        option: YtDlpFormatOption,
+        startAsAudioOnly: Boolean = false,
+    ) {
+        val primaryUrl = option.streamUrl.trim()
+        if (primaryUrl.isEmpty()) return
+
+        val effectiveAudioOnly = startAsAudioOnly || option.isAudioOnly
+        val effectiveUrl = if (effectiveAudioOnly && !option.companionAudioUrl.isNullOrBlank()) {
+            option.companionAudioUrl.trim()
+        } else {
+            primaryUrl
+        }
+        val companionAudio = if (effectiveAudioOnly) {
+            null
+        } else {
+            option.companionAudioUrl?.trim()?.takeIf { it.isNotEmpty() && it != effectiveUrl }
+        }
+
+        val codecTag = when {
+            option.height >= 2160 -> "4K"
+            option.height > 0 -> "${option.height}p"
+            option.ext.isNotBlank() -> option.ext.uppercase()
+            else -> info.extractor.ifBlank { "YT-DLP" }.uppercase().take(8)
+        }
+
+        val item = MediaItem(
+            id = effectiveUrl.hashCode().toLong(),
+            uri = effectiveUrl,
+            title = info.title.ifBlank { MediaFormatUtils.extractTitleFromUri(info.sourceUrl) },
+            displayName = info.title.ifBlank { MediaFormatUtils.extractTitleFromUri(info.sourceUrl) },
+            artist = info.uploader.takeIf { it.isNotBlank() },
+            durationMs = info.durationMs,
+            sizeBytes = option.fileSizeBytes.coerceAtLeast(0L),
+            width = if (effectiveAudioOnly) 0 else option.width,
+            height = if (effectiveAudioOnly) 0 else option.height,
+            codecHint = codecTag,
+            artworkUri = info.thumbnailUrl,
+            mediaType = if (effectiveAudioOnly) MediaType.AUDIO else MediaType.STREAM,
+        )
+
+        streamExtrasByUri[effectiveUrl] = StreamPlaybackExtras(
+            httpHeaders = option.httpHeaders,
+            companionAudioUrl = companionAudio,
+            subtitleUrls = info.subtitleUrls,
+        )
+        // Bound cache size cleanly
+        if (streamExtrasByUri.size > 32) {
+            val oldestKey = streamExtrasByUri.keys.firstOrNull()
+            if (oldestKey != null) streamExtrasByUri.remove(oldestKey)
+        }
+
+        scope.launch {
+            mediaRepository.recordStreamHistory(info.sourceUrl, info.title)
+        }
+        playItem(item, startAsAudioOnly = effectiveAudioOnly)
     }
 
     fun enqueue(item: MediaItem) {
@@ -529,11 +603,15 @@ class PlayerController(
                 0L
             }
 
+            val extras = streamExtrasByUri[item.uri]
             engine.loadAndPlay(
                 item = item,
                 prefs = prefs,
                 startPositionMs = resumePos,
                 audioOnly = effectiveAudioOnly,
+                httpHeaders = extras?.httpHeaders.orEmpty(),
+                companionAudioUrl = extras?.companionAudioUrl,
+                subtitleUrls = extras?.subtitleUrls.orEmpty(),
             )
             MediaPlaybackService.start(appContext)
             mediaRepository.recordPlaybackStart(item)

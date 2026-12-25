@@ -5,9 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,11 +48,9 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,13 +61,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,13 +75,18 @@ import dev.solus.aperture.domain.model.MediaFormatUtils
 import dev.solus.aperture.domain.model.MediaType
 import dev.solus.aperture.domain.model.RepeatMode
 import dev.solus.aperture.player.engine.PlayerController
+import dev.solus.aperture.theme.ApertureCornerShapes
 import dev.solus.aperture.theme.ApertureMotion
-import dev.solus.aperture.theme.LocalHapticsEnabled
+import dev.solus.aperture.theme.LocalIsDarkTheme
 import dev.solus.aperture.theme.LocalReduceMotion
 import dev.solus.aperture.theme.TabularMonoStyle
+import dev.solus.aperture.theme.TactileClayIconButton
 import dev.solus.aperture.theme.TimecodeDisplayStyle
 import dev.solus.aperture.theme.apertureColors
-import dev.solus.aperture.theme.aperturePressScale
+import dev.solus.aperture.theme.deriveClayExtrusionFor
+import dev.solus.aperture.theme.deriveClayHighlightFor
+import dev.solus.aperture.theme.tactileClaySurface
+import dev.solus.aperture.theme.tactileClayWell
 import dev.solus.aperture.ui.components.AnimatedEqBars
 import dev.solus.aperture.ui.components.CodecBadge
 import dev.solus.aperture.ui.components.CodecBadgeStyle
@@ -97,10 +94,9 @@ import dev.solus.aperture.ui.components.GlassPillButton
 import java.util.Locale
 
 /**
- * Full-screen lush Audio Player sheet featuring ambient theme-matched radial glow,
- * animated rounded artwork, format/bitrate badges, favorite heart, precision seekbar,
- * primary transport deck, and quick access to 10-band EQ, Speed, Sleep Timer, Queue,
- * and Switch-to-Video (for videos played in audio-only mode).
+ * Full-screen Tactile Extrusion Claymorphism Audio Player sheet featuring ambient theme-matched
+ * radial glow, sculpted extruded artwork frame, format/bitrate badges, tactile clay transport deck,
+ * recessed seekbar well, and quick access to 10-band EQ, Speed, Sleep Timer, Queue, and Video mode.
  */
 @Composable
 fun AudioPlayerSheet(
@@ -116,9 +112,8 @@ fun AudioPlayerSheet(
     val item = uiState.currentItem
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val isDark = LocalIsDarkTheme.current
     val reduceMotion = LocalReduceMotion.current
-    val hapticsEnabled = LocalHapticsEnabled.current
-    val haptic = LocalHapticFeedback.current
 
     var activeSheet by remember { mutableStateOf(ActivePlayerSheet.NONE) }
     var isScrubbing by remember { mutableStateOf(false) }
@@ -141,7 +136,7 @@ fun AudioPlayerSheet(
     }
 
     val artworkScale by animateFloatAsState(
-        targetValue = if (uiState.isPlaying || reduceMotion) 1f else 0.93f,
+        targetValue = if (uiState.isPlaying || reduceMotion) 1f else 0.94f,
         animationSpec = ApertureMotion.gentleSpring(),
         label = "audio_artwork_scale",
     )
@@ -176,14 +171,14 @@ fun AudioPlayerSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Minimize audio player",
-                        tint = scheme.onBackground,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
+                TactileClayIconButton(
+                    onClick = onDismiss,
+                    icon = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = "Minimize audio player",
+                    size = 42.dp,
+                    iconSize = 24.dp,
+                    extrusionDepth = 3.dp,
+                )
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(
@@ -210,46 +205,37 @@ fun AudioPlayerSheet(
                     }
                 }
 
-                IconButton(onClick = { activeSheet = ActivePlayerSheet.MEDIA_INFO }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Info,
-                        contentDescription = "Codec Inspector",
-                        tint = scheme.onSurfaceVariant,
-                    )
-                }
+                TactileClayIconButton(
+                    onClick = { activeSheet = ActivePlayerSheet.MEDIA_INFO },
+                    icon = Icons.Rounded.Info,
+                    contentDescription = "Codec Inspector",
+                    size = 42.dp,
+                    iconSize = 20.dp,
+                    extrusionDepth = 3.dp,
+                )
             }
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // --- Lush Rounded Album Artwork with Ambient Shadow ---
+            // --- Sculpted Tactile Clay Album Artwork Frame ---
+            val artShape = RoundedCornerShape(30.dp)
+            val artFrameColor = scheme.surfaceContainerHigh
             Box(
                 modifier = Modifier
-                    .widthIn(max = 320.dp)
+                    .widthIn(max = 316.dp)
                     .fillMaxWidth(0.84f)
                     .aspectRatio(1f)
                     .graphicsLayer {
                         scaleX = artworkScale
                         scaleY = artworkScale
                     }
-                    .shadow(
-                        elevation = 24.dp,
-                        shape = RoundedCornerShape(28.dp),
-                        ambientColor = scheme.primary,
-                        spotColor = scheme.primary,
-                    )
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                scheme.surfaceContainerHigh,
-                                scheme.surfaceContainerHighest,
-                            ),
-                        ),
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = extended.glassBorder,
-                        shape = RoundedCornerShape(28.dp),
+                    .tactileClaySurface(
+                        shape = artShape,
+                        containerColor = artFrameColor,
+                        extrusionColor = deriveClayExtrusionFor(artFrameColor, isDark),
+                        highlightColor = deriveClayHighlightFor(artFrameColor, isDark),
+                        shadowColor = extended.clayShadow,
+                        extrusionDepth = 6.dp,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -259,14 +245,18 @@ fun AudioPlayerSheet(
                         model = artModel,
                         contentDescription = item?.title,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(artShape),
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .size(96.dp)
-                            .clip(CircleShape)
-                            .background(scheme.primary.copy(alpha = 0.14f)),
+                            .tactileClayWell(
+                                shape = CircleShape,
+                                wellColor = scheme.primary.copy(alpha = 0.14f),
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -279,7 +269,7 @@ fun AudioPlayerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             // --- Track Title, Artist, Format Badges & Favorite Heart ---
             Row(
@@ -313,29 +303,28 @@ fun AudioPlayerSheet(
                     )
                 }
 
-                IconButton(
-                    onClick = {
-                        if (hapticsEnabled) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        playerController.toggleFavoriteCurrent()
+                TactileClayIconButton(
+                    onClick = { playerController.toggleFavoriteCurrent() },
+                    icon = if (uiState.isCurrentFavorite) {
+                        Icons.Rounded.Favorite
+                    } else {
+                        Icons.Rounded.FavoriteBorder
                     },
-                ) {
-                    Icon(
-                        imageVector = if (uiState.isCurrentFavorite) {
-                            Icons.Rounded.Favorite
-                        } else {
-                            Icons.Rounded.FavoriteBorder
-                        },
-                        contentDescription = if (uiState.isCurrentFavorite) "Remove Favorite" else "Favorite",
-                        tint = if (uiState.isCurrentFavorite) {
-                            extended.favoriteHeart
-                        } else {
-                            scheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
+                    contentDescription = if (uiState.isCurrentFavorite) "Remove Favorite" else "Favorite",
+                    size = 44.dp,
+                    iconSize = 22.dp,
+                    containerColor = if (uiState.isCurrentFavorite) {
+                        extended.favoriteHeart.copy(alpha = 0.18f)
+                    } else {
+                        scheme.surfaceContainerHigh
+                    },
+                    contentColor = if (uiState.isCurrentFavorite) {
+                        extended.favoriteHeart
+                    } else {
+                        scheme.onSurfaceVariant
+                    },
+                    extrusionDepth = 3.dp,
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -368,7 +357,7 @@ fun AudioPlayerSheet(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // --- Scrubbable Seekbar & Tabular Timestamps ---
+            // --- Sculpted Recessed Seekbar Deck ---
             val durationMs = uiState.durationMs.coerceAtLeast(0L)
             val sliderPosition = if (isScrubbing) scrubValue else uiState.progressFraction
             val displayedPosMs = if (isScrubbing) {
@@ -377,142 +366,125 @@ fun AudioPlayerSheet(
                 uiState.positionMs
             }
 
-            Slider(
-                value = sliderPosition.coerceIn(0f, 1f),
-                onValueChange = { value ->
-                    isScrubbing = true
-                    scrubValue = value
-                },
-                onValueChangeFinished = {
-                    isScrubbing = false
-                    if (durationMs > 0L) {
-                        playerController.seekTo((scrubValue * durationMs).toLong())
-                    }
-                },
-                colors = SliderDefaults.colors(
-                    thumbColor = extended.seekbarActive,
-                    activeTrackColor = extended.seekbarActive,
-                    inactiveTrackColor = extended.seekbarTrack,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tactileClayWell(
+                        shape = RoundedCornerShape(18.dp),
+                        wellColor = extended.clayWellBg,
+                    )
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
-                Text(
-                    text = MediaFormatUtils.formatDuration(displayedPosMs),
-                    style = TimecodeDisplayStyle,
-                    color = scheme.onSurfaceVariant,
+                Slider(
+                    value = sliderPosition.coerceIn(0f, 1f),
+                    onValueChange = { value ->
+                        isScrubbing = true
+                        scrubValue = value
+                    },
+                    onValueChangeFinished = {
+                        isScrubbing = false
+                        if (durationMs > 0L) {
+                            playerController.seekTo((scrubValue * durationMs).toLong())
+                        }
+                    },
+                    colors = SliderDefaults.colors(
+                        thumbColor = extended.seekbarActive,
+                        activeTrackColor = extended.seekbarActive,
+                        inactiveTrackColor = extended.seekbarTrack,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                Text(
-                    text = MediaFormatUtils.formatDuration(durationMs),
-                    style = TimecodeDisplayStyle,
-                    color = scheme.onSurfaceVariant,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = MediaFormatUtils.formatDuration(displayedPosMs),
+                        style = TimecodeDisplayStyle,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = MediaFormatUtils.formatDuration(durationMs),
+                        style = TimecodeDisplayStyle,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // --- Primary Transport Controls (Shuffle / Prev / Play-Pause / Next / Repeat) ---
+            // --- Tactile Clay Primary Transport Controls ---
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(onClick = { playerController.toggleShuffle() }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = "Shuffle",
-                        tint = if (uiState.shuffleEnabled) scheme.primary else scheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
+                TactileClayIconButton(
+                    onClick = { playerController.toggleShuffle() },
+                    icon = Icons.Rounded.Shuffle,
+                    contentDescription = "Shuffle",
+                    size = 42.dp,
+                    iconSize = 20.dp,
+                    selected = uiState.shuffleEnabled,
+                    extrusionDepth = 3.dp,
+                )
 
-                IconButton(
-                    onClick = {
-                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        playerController.skipPrevious()
-                    },
-                    modifier = Modifier.size(52.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Previous",
-                        tint = scheme.onBackground,
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
+                TactileClayIconButton(
+                    onClick = { playerController.skipPrevious() },
+                    icon = Icons.Rounded.SkipPrevious,
+                    contentDescription = "Previous",
+                    size = 52.dp,
+                    iconSize = 28.dp,
+                    extrusionDepth = 3.5.dp,
+                )
 
-                val playInteraction = remember { MutableInteractionSource() }
                 Box(contentAlignment = Alignment.Center) {
-                    Surface(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .aperturePressScale(playInteraction, pressedScale = 0.92f)
-                            .shadow(14.dp, CircleShape, ambientColor = scheme.primary, spotColor = scheme.primary)
-                            .clip(CircleShape)
-                            .clickable(interactionSource = playInteraction, indication = null) {
-                                if (hapticsEnabled) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                playerController.togglePlayPause()
-                            },
-                        shape = CircleShape,
-                        color = scheme.primary,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (uiState.isPlaying) "Pause" else "Play",
-                                tint = scheme.onPrimary,
-                                modifier = Modifier.size(38.dp),
-                            )
-                        }
-                    }
+                    TactileClayIconButton(
+                        onClick = { playerController.togglePlayPause() },
+                        icon = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (uiState.isPlaying) "Pause" else "Play",
+                        size = 74.dp,
+                        iconSize = 38.dp,
+                        selected = true,
+                        extrusionDepth = 5.dp,
+                    )
                     if (uiState.isBuffering) {
                         CircularProgressIndicator(
                             color = scheme.primary,
                             strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(80.dp),
+                            modifier = Modifier.size(84.dp),
                         )
                     }
                 }
 
-                IconButton(
-                    onClick = {
-                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        playerController.skipNext()
-                    },
+                TactileClayIconButton(
+                    onClick = { playerController.skipNext() },
+                    icon = Icons.Rounded.SkipNext,
+                    contentDescription = "Next",
+                    size = 52.dp,
+                    iconSize = 28.dp,
                     enabled = uiState.hasNext,
-                    modifier = Modifier.size(52.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Next",
-                        tint = if (uiState.hasNext) scheme.onBackground else scheme.onSurfaceVariant.copy(alpha = 0.35f),
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
+                    extrusionDepth = 3.5.dp,
+                )
 
-                IconButton(onClick = { playerController.cycleRepeatMode() }) {
-                    Icon(
-                        imageVector = if (uiState.repeatMode == RepeatMode.ONE) {
-                            Icons.Rounded.RepeatOne
-                        } else {
-                            Icons.Rounded.Repeat
-                        },
-                        contentDescription = uiState.repeatMode.label,
-                        tint = if (uiState.repeatMode != RepeatMode.OFF) scheme.primary else scheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
+                TactileClayIconButton(
+                    onClick = { playerController.cycleRepeatMode() },
+                    icon = if (uiState.repeatMode == RepeatMode.ONE) {
+                        Icons.Rounded.RepeatOne
+                    } else {
+                        Icons.Rounded.Repeat
+                    },
+                    contentDescription = uiState.repeatMode.label,
+                    size = 42.dp,
+                    iconSize = 20.dp,
+                    selected = uiState.repeatMode != RepeatMode.OFF,
+                    extrusionDepth = 3.dp,
+                )
             }
 
-            Spacer(modifier = Modifier.height(26.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
-            // --- Quick Action Pill Rail ---
+            // --- Tactile Clay Quick Action Pill Rail ---
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

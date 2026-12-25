@@ -3,7 +3,6 @@ package dev.solus.aperture.ui.settings
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -13,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -53,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +71,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.solus.aperture.domain.model.DarkModeOption
 import dev.solus.aperture.domain.model.ThemeId
@@ -79,19 +82,25 @@ import dev.solus.aperture.theme.ApertureMotion
 import dev.solus.aperture.theme.LocalHapticsEnabled
 import dev.solus.aperture.theme.LocalIsDarkTheme
 import dev.solus.aperture.theme.LocalReduceMotion
+import dev.solus.aperture.theme.LocalTactileClayEnabled
 import dev.solus.aperture.theme.TabularMonoStyle
+import dev.solus.aperture.theme.TactileClayCard
+import dev.solus.aperture.theme.TactileClayChip
 import dev.solus.aperture.theme.ThemeDescriptor
 import dev.solus.aperture.theme.ThemeFamily
 import dev.solus.aperture.theme.apertureColors
 import dev.solus.aperture.theme.aperturePressScale
+import dev.solus.aperture.theme.deriveClayExtrusionFor
+import dev.solus.aperture.theme.deriveClayHighlightFor
 import dev.solus.aperture.theme.descriptor
 import dev.solus.aperture.theme.staggeredEntrance
+import dev.solus.aperture.theme.tactileClaySurface
+import dev.solus.aperture.theme.tactileClayWell
 import dev.solus.aperture.ui.components.AnimatedEqBars
 import dev.solus.aperture.ui.components.ApertureLogo
 import dev.solus.aperture.ui.components.CodecBadge
 import dev.solus.aperture.ui.components.CodecBadgeStyle
 import dev.solus.aperture.ui.components.GlassIconButton
-import dev.solus.aperture.ui.components.GlassPillButton
 import dev.solus.aperture.ui.components.SectionHeader
 
 /**
@@ -107,6 +116,7 @@ fun ThemeStudioScreen(
     onToggleHaptics: (Boolean) -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleTactileClay: (Boolean) -> Unit = {},
 ) {
     ThemeStudioScreen(
         selectedThemeId = preferences.themeId,
@@ -121,14 +131,16 @@ fun ThemeStudioScreen(
         onToggleHaptics = onToggleHaptics,
         onNavigateBack = onNavigateBack,
         modifier = modifier,
+        tactileClayEnabled = preferences.tactileClayEnabled,
+        onToggleTactileClay = onToggleTactileClay,
     )
 }
 
 /**
- * Aperture Theme Studio — live theme workbench showcasing:
- * - Hero interactive mini media-deck preview reflecting the active theme in real time
- * - Featured Material You dynamic system card with System / Light / Dark pills
- * - OLED Pure Black, Reduced Motion, and Haptic Feedback craft toggles
+ * Aperture Theme Studio — live theme & Tactile Extrusion Claymorphism workbench showcasing:
+ * - Hero interactive mini media-deck preview reflecting the active theme & clay sculpting live
+ * - Featured Material You dynamic system card with System / Light / Dark extruded segmented pills
+ * - Tactile Clay Extrusion, OLED Pure Black, Reduced Motion, and Haptic Feedback craft toggles
  * - Filterable 2-column visual gallery of all 15 handcrafted built-in themes
  */
 @Composable
@@ -145,6 +157,8 @@ fun ThemeStudioScreen(
     onToggleHaptics: (Boolean) -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
+    tactileClayEnabled: Boolean = LocalTactileClayEnabled.current,
+    onToggleTactileClay: (Boolean) -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val isDark = LocalIsDarkTheme.current
@@ -173,10 +187,11 @@ fun ThemeStudioScreen(
         )
     }
 
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = scheme.background,
-    ) {
+    CompositionLocalProvider(LocalTactileClayEnabled provides tactileClayEnabled) {
+        Surface(
+            modifier = modifier.fillMaxSize(),
+            color = scheme.background,
+        ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -198,6 +213,7 @@ fun ThemeStudioScreen(
                 LiveThemePreviewDeck(
                     activeDescriptor = activeDescriptor,
                     amoledActive = amoledBlack && isDark,
+                    clayActive = tactileClayEnabled,
                 )
             }
 
@@ -226,15 +242,17 @@ fun ThemeStudioScreen(
             item(key = "craft_toggles") {
                 SectionHeader(
                     title = "Display & Feel",
-                    subtitle = "Fine-tune contrast, motion, and haptics",
+                    subtitle = "Fine-tune tactile clay depth, contrast, motion & haptics",
                     icon = Icons.Rounded.Contrast,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 DisplayCraftTogglesCard(
+                    tactileClayEnabled = tactileClayEnabled,
                     amoledBlack = amoledBlack,
                     isDarkTheme = isDark,
                     reduceMotion = reduceMotion,
                     hapticsEnabled = hapticsEnabled,
+                    onToggleTactileClay = onToggleTactileClay,
                     onToggleAmoledBlack = onToggleAmoledBlack,
                     onToggleReduceMotion = onToggleReduceMotion,
                     onToggleHaptics = onToggleHaptics,
@@ -256,19 +274,19 @@ fun ThemeStudioScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    GlassPillButton(
-                        onClick = { selectedFamilyName = null },
-                        text = "All (${AllBuiltInThemes.size})",
+                    TactileClayChip(
+                        label = "All (${AllBuiltInThemes.size})",
                         selected = selectedFamily == null,
+                        onClick = { selectedFamilyName = null },
                     )
                     families.forEach { family ->
                         val familyCount = AllBuiltInThemes.count { it.family == family }
-                        GlassPillButton(
+                        TactileClayChip(
+                            label = "${family.label} ($familyCount)",
+                            selected = selectedFamily == family,
                             onClick = {
                                 selectedFamilyName = if (selectedFamily == family) null else family.name
                             },
-                            text = "${family.label} ($familyCount)",
-                            selected = selectedFamily == family,
                         )
                     }
                 }
@@ -299,6 +317,7 @@ fun ThemeStudioScreen(
                 }
             }
         }
+    }
     }
 }
 
@@ -343,219 +362,235 @@ private fun ThemeStudioTopBar(
 }
 
 /**
- * Miniature cinema media-deck rendered live using the active [MaterialTheme.colorScheme]
- * and [MaterialTheme.apertureColors], morphing smoothly whenever the user selects a new theme.
+ * Miniature cinema media-deck rendered live using the active [MaterialTheme.colorScheme],
+ * [MaterialTheme.apertureColors], and Tactile Extrusion Claymorphism primitives.
  */
 @Composable
 private fun LiveThemePreviewDeck(
     activeDescriptor: ThemeDescriptor,
     amoledActive: Boolean,
+    clayActive: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val isDark = LocalIsDarkTheme.current
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(width = 1.dp, color = extended.cardBorder, shape = ApertureCornerShapes.Card),
+    TactileClayCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ApertureCornerShapes.Card,
+        containerColor = scheme.surfaceContainer,
+        extrusionDepth = 5.dp,
     ) {
-        // Soft ambient accent wash behind preview deck
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(140.dp)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            extended.accentGlow.copy(alpha = 0.55f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Top telemetry bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AnimatedEqBars(isPlaying = true, width = 18.dp, height = 14.dp)
-                    Text(
-                        text = "LIVE PREVIEW",
-                        style = TabularMonoStyle.copy(fontWeight = FontWeight.Bold),
-                        color = scheme.primary,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CodecBadge(label = "4K", style = CodecBadgeStyle.ACCENT)
-                    CodecBadge(label = "HDR10", style = CodecBadgeStyle.STANDARD)
-                    if (amoledActive) {
-                        CodecBadge(label = "OLED", style = CodecBadgeStyle.ACCENT)
-                    }
-                }
-            }
-
-            // Mini cinema playback stage
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Soft ambient accent wash behind preview deck
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .height(140.dp)
                     .background(
-                        Brush.linearGradient(
+                        Brush.radialGradient(
                             colors = listOf(
-                                scheme.surfaceContainerLowest,
-                                scheme.surfaceContainerHigh,
-                                scheme.primaryContainer.copy(alpha = 0.55f),
+                                extended.accentGlow.copy(alpha = 0.55f),
+                                Color.Transparent,
                             ),
                         ),
-                    )
-                    .border(
-                        width = 0.75.dp,
-                        color = extended.glassBorder,
-                        shape = RoundedCornerShape(14.dp),
-                    )
-                    .padding(14.dp),
+                    ),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Top telemetry bar
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(scheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            ApertureLogo(size = 28.dp, animated = true)
+                        AnimatedEqBars(isPlaying = true, width = 18.dp, height = 14.dp)
+                        Text(
+                            text = "LIVE PREVIEW",
+                            style = TabularMonoStyle.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.primary,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CodecBadge(label = "4K", style = CodecBadgeStyle.ACCENT)
+                        if (clayActive) {
+                            CodecBadge(label = "CLAY", style = CodecBadgeStyle.STANDARD)
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Blade Runner — Director's Cut",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = scheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "${activeDescriptor.displayName} • HEVC 10-bit • FLAC 5.1",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SwatchDot(color = scheme.primary)
-                            SwatchDot(color = scheme.secondary)
-                            SwatchDot(color = scheme.tertiary)
+                        if (amoledActive) {
+                            CodecBadge(label = "OLED", style = CodecBadgeStyle.ACCENT)
                         }
                     }
+                }
 
-                    // Mini calibrated seekbar with buffered & active tracks
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(ApertureCornerShapes.Pill)
-                                .background(extended.seekbarTrack),
+                // Mini cinema playback stage inside a recessed concave well
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tactileClayWell(
+                            shape = RoundedCornerShape(14.dp),
+                            wellColor = extended.clayWellBg,
+                            innerShadowColor = extended.clayWellShadow,
+                            highlightColor = extended.clayHighlight,
+                        )
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    scheme.primaryContainer.copy(alpha = 0.22f),
+                                ),
+                            ),
+                        )
+                        .padding(14.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(0.76f)
-                                    .height(5.dp)
-                                    .clip(ApertureCornerShapes.Pill)
-                                    .background(extended.seekbarBuffered),
-                            )
+                                    .tactileClaySurface(
+                                        shape = RoundedCornerShape(11.dp),
+                                        containerColor = scheme.primaryContainer,
+                                        extrusionColor = deriveClayExtrusionFor(scheme.primaryContainer, isDark),
+                                        highlightColor = deriveClayHighlightFor(scheme.primaryContainer, isDark),
+                                        extrusionDepth = 2.5.dp,
+                                    )
+                                    .size(42.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ApertureLogo(size = 28.dp, animated = true)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Blade Runner — Director's Cut",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${activeDescriptor.displayName} • HEVC 10-bit • FLAC 5.1",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SwatchDot(color = scheme.primary)
+                                SwatchDot(color = scheme.secondary)
+                                SwatchDot(color = scheme.tertiary)
+                            }
+                        }
+
+                        // Mini calibrated seekbar in a recessed clay channel
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(0.48f)
-                                    .height(5.dp)
-                                    .clip(ApertureCornerShapes.Pill)
-                                    .background(extended.seekbarActive),
-                            )
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .tactileClayWell(
+                                        shape = ApertureCornerShapes.Pill,
+                                        wellColor = extended.seekbarTrack,
+                                    ),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.76f)
+                                        .height(6.dp)
+                                        .clip(ApertureCornerShapes.Pill)
+                                        .background(extended.seekbarBuffered),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.48f)
+                                        .height(6.dp)
+                                        .clip(ApertureCornerShapes.Pill)
+                                        .background(extended.seekbarActive),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "00:54:18",
+                                    style = TabularMonoStyle,
+                                    color = scheme.onSurface,
+                                )
+                                Text(
+                                    text = "01:57:32",
+                                    style = TabularMonoStyle,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            }
                         }
+
+                        // Mini cinema transport controls with extruded primary play cap
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "00:54:18",
-                                style = TabularMonoStyle,
-                                color = scheme.onSurface,
-                            )
-                            Text(
-                                text = "01:57:32",
-                                style = TabularMonoStyle,
-                                color = scheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    // Mini cinema transport controls
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CodecBadge(label = "1.0x", style = CodecBadgeStyle.STANDARD)
-                            CodecBadge(label = "EQ", style = CodecBadgeStyle.STANDARD)
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SkipPrevious,
-                                contentDescription = null,
-                                tint = scheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(scheme.primary),
-                                contentAlignment = Alignment.Center,
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CodecBadge(label = "1.0x", style = CodecBadgeStyle.STANDARD)
+                                CodecBadge(label = "EQ", style = CodecBadgeStyle.STANDARD)
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
+                                    imageVector = Icons.Rounded.SkipPrevious,
                                     contentDescription = null,
-                                    tint = scheme.onPrimary,
+                                    tint = scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .tactileClaySurface(
+                                            shape = CircleShape,
+                                            containerColor = scheme.primary,
+                                            extrusionColor = deriveClayExtrusionFor(scheme.primary, isDark),
+                                            highlightColor = deriveClayHighlightFor(scheme.primary, isDark),
+                                            extrusionDepth = 3.dp,
+                                        )
+                                        .size(34.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        tint = scheme.onPrimary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.SkipNext,
+                                    contentDescription = null,
+                                    tint = scheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
-                            Icon(
-                                imageVector = Icons.Rounded.SkipNext,
-                                contentDescription = null,
-                                tint = scheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
+                            CodecBadge(
+                                label = if (isDark) "DARK" else "LIGHT",
+                                style = CodecBadgeStyle.ACCENT,
                             )
                         }
-                        CodecBadge(
-                            label = if (LocalIsDarkTheme.current) "DARK" else "LIGHT",
-                            style = CodecBadgeStyle.ACCENT,
-                        )
                     }
                 }
             }
@@ -572,30 +607,35 @@ private fun MaterialYouFeaturedCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val isDark = LocalIsDarkTheme.current
     val reduceMotion = LocalReduceMotion.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val clayEnabled = LocalTactileClayEnabled.current
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) scheme.primary else extended.cardBorder,
-        animationSpec = ApertureMotion.colorTween(reduceMotion),
-        label = "my_border",
-    )
-    val borderWidth by animateDpAsState(
-        targetValue = if (isSelected) 2.dp else 1.dp,
-        animationSpec = ApertureMotion.snappySpring(),
-        label = "my_border_w",
-    )
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.985f)
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(width = borderWidth, color = borderColor, shape = ApertureCornerShapes.Card)
+            .then(
+                if (!clayEnabled) {
+                    Modifier.aperturePressScale(interactionSource, pressedScale = 0.985f)
+                } else {
+                    Modifier
+                },
+            )
+            .tactileClaySurface(
+                shape = ApertureCornerShapes.Card,
+                containerColor = scheme.surfaceContainer,
+                extrusionColor = extended.clayExtrusion,
+                highlightColor = extended.clayHighlight,
+                shadowColor = extended.clayShadow,
+                extrusionDepth = 4.5.dp,
+                pressed = isPressed,
+                borderColor = if (isSelected) scheme.primary else null,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -616,8 +656,14 @@ private fun MaterialYouFeaturedCard(
         ) {
             Box(
                 modifier = Modifier
+                    .tactileClaySurface(
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = scheme.primary,
+                        extrusionColor = deriveClayExtrusionFor(scheme.primary, isDark),
+                        highlightColor = deriveClayHighlightFor(scheme.primary, isDark),
+                        extrusionDepth = 3.dp,
+                    )
                     .size(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         Brush.linearGradient(
                             colors = listOf(
@@ -666,14 +712,19 @@ private fun MaterialYouFeaturedCard(
             ActiveCheckBadge(visible = isSelected)
         }
 
-        // System / Light / Dark segmented mode pills
+        // System / Light / Dark segmented mode pills inside a recessed clay well
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(ApertureCornerShapes.Pill)
-                .background(scheme.surfaceContainerHigh)
+                .tactileClayWell(
+                    shape = ApertureCornerShapes.Pill,
+                    wellColor = if (clayEnabled) extended.clayWellBg else scheme.surfaceContainerHigh,
+                    innerShadowColor = extended.clayWellShadow,
+                    highlightColor = extended.clayHighlight,
+                )
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             val modes = listOf(
                 Triple(DarkModeOption.SYSTEM, "System", Icons.Rounded.SettingsBrightness),
@@ -682,6 +733,9 @@ private fun MaterialYouFeaturedCard(
             )
             modes.forEach { (option, label, icon) ->
                 val modeActive = isSelected && darkModeOption == option
+                val modeInteraction = remember { MutableInteractionSource() }
+                val modePressed by modeInteraction.collectIsPressedAsState()
+
                 val bg by animateColorAsState(
                     targetValue = if (modeActive) scheme.primary else Color.Transparent,
                     animationSpec = ApertureMotion.colorTween(reduceMotion),
@@ -692,12 +746,33 @@ private fun MaterialYouFeaturedCard(
                     animationSpec = ApertureMotion.colorTween(reduceMotion),
                     label = "mode_fg_${option.name}",
                 )
-                Row(
-                    modifier = Modifier
+
+                val itemModifier = if (modeActive && clayEnabled) {
+                    Modifier
                         .weight(1f)
+                        .tactileClaySurface(
+                            shape = ApertureCornerShapes.Pill,
+                            containerColor = bg,
+                            extrusionColor = deriveClayExtrusionFor(bg, isDark),
+                            highlightColor = deriveClayHighlightFor(bg, isDark),
+                            extrusionDepth = 2.5.dp,
+                            pressed = modePressed,
+                        )
+                } else {
+                    Modifier
+                        .weight(1f)
+                        .padding(bottom = if (clayEnabled) 2.5.dp else 0.dp)
                         .clip(ApertureCornerShapes.Pill)
                         .background(bg)
-                        .clickable(role = Role.Tab) {
+                }
+
+                Row(
+                    modifier = itemModifier
+                        .clickable(
+                            interactionSource = modeInteraction,
+                            indication = null,
+                            role = Role.Tab,
+                        ) {
                             if (hapticsEnabled) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
@@ -728,10 +803,12 @@ private fun MaterialYouFeaturedCard(
 
 @Composable
 private fun DisplayCraftTogglesCard(
+    tactileClayEnabled: Boolean,
     amoledBlack: Boolean,
     isDarkTheme: Boolean,
     reduceMotion: Boolean,
     hapticsEnabled: Boolean,
+    onToggleTactileClay: (Boolean) -> Unit,
     onToggleAmoledBlack: (Boolean) -> Unit,
     onToggleReduceMotion: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
@@ -739,13 +816,23 @@ private fun DisplayCraftTogglesCard(
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(width = 1.dp, color = extended.cardBorder, shape = ApertureCornerShapes.Card),
+    TactileClayCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ApertureCornerShapes.Card,
+        containerColor = scheme.surfaceContainer,
+        extrusionDepth = 4.dp,
     ) {
+        CraftToggleRow(
+            icon = Icons.Rounded.Layers,
+            title = "Tactile Clay Extrusion",
+            subtitle = "Sculpted 3D extruded cards, physical press depth & recessed wells",
+            checked = tactileClayEnabled,
+            onCheckedChange = onToggleTactileClay,
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            color = extended.cardBorder,
+        )
         CraftToggleRow(
             icon = Icons.Rounded.Contrast,
             title = "OLED Pure Black",
@@ -791,6 +878,7 @@ private fun CraftToggleRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val extended = MaterialTheme.apertureColors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -801,9 +889,14 @@ private fun CraftToggleRow(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(scheme.surfaceContainerHigh),
+                .tactileClaySurface(
+                    shape = RoundedCornerShape(10.dp),
+                    containerColor = scheme.surfaceContainerHigh,
+                    extrusionColor = extended.clayExtrusion,
+                    highlightColor = extended.clayHighlight,
+                    extrusionDepth = 2.dp,
+                )
+                .size(36.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -833,7 +926,7 @@ private fun CraftToggleRow(
 }
 
 /**
- * Miniature visual preview card for one of Aperture's 15 handcrafted built-in themes.
+ * Miniature tactile clay preview card for one of Aperture's 15 handcrafted built-in themes.
  * Renders an authentic mini Aperture player surface using the theme's exact palette tokens.
  */
 @Composable
@@ -845,28 +938,35 @@ private fun ThemeGalleryCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
-    val reduceMotion = LocalReduceMotion.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val clayEnabled = LocalTactileClayEnabled.current
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
-
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) descriptor.previewPrimary else extended.cardBorder,
-        animationSpec = ApertureMotion.colorTween(reduceMotion),
-        label = "theme_card_border_${descriptor.id.name}",
-    )
-    val borderWidth by animateDpAsState(
-        targetValue = if (isSelected) 2.dp else 1.dp,
-        animationSpec = ApertureMotion.snappySpring(),
-        label = "theme_card_bw_${descriptor.id.name}",
-    )
+    val isPressed by interactionSource.collectIsPressedAsState()
 
     Column(
         modifier = modifier
-            .aperturePressScale(interactionSource, pressedScale = 0.96f)
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(width = borderWidth, color = borderColor, shape = ApertureCornerShapes.Card)
+            .then(
+                if (!clayEnabled) {
+                    Modifier.aperturePressScale(interactionSource, pressedScale = 0.96f)
+                } else {
+                    Modifier
+                },
+            )
+            .tactileClaySurface(
+                shape = ApertureCornerShapes.Card,
+                containerColor = scheme.surfaceContainer,
+                extrusionColor = if (isSelected) {
+                    deriveClayExtrusionFor(descriptor.previewPrimary, descriptor.isDark)
+                } else {
+                    extended.clayExtrusion
+                },
+                highlightColor = extended.clayHighlight,
+                shadowColor = extended.clayShadow,
+                extrusionDepth = if (isSelected) 4.5.dp else 3.5.dp,
+                pressed = isPressed,
+                borderColor = if (isSelected) descriptor.previewPrimary else null,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -882,7 +982,7 @@ private fun ThemeGalleryCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(104.dp)
+                .height(106.dp)
                 .background(descriptor.previewBackground)
                 .padding(10.dp),
         ) {
@@ -915,21 +1015,33 @@ private fun ThemeGalleryCard(
                     )
                 }
 
-                // Mini player card inside window
+                // Mini tactile player card inside window
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(descriptor.previewSurface)
-                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                        .tactileClaySurface(
+                            shape = RoundedCornerShape(9.dp),
+                            containerColor = descriptor.previewSurface,
+                            extrusionColor = deriveClayExtrusionFor(descriptor.previewSurface, descriptor.isDark),
+                            highlightColor = deriveClayHighlightFor(descriptor.previewSurface, descriptor.isDark),
+                            shadowColor = Color.Transparent,
+                            extrusionDepth = 2.dp,
+                        )
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(20.dp)
-                            .clip(CircleShape)
-                            .background(descriptor.previewPrimary),
+                            .tactileClaySurface(
+                                shape = CircleShape,
+                                containerColor = descriptor.previewPrimary,
+                                extrusionColor = deriveClayExtrusionFor(descriptor.previewPrimary, descriptor.isDark),
+                                highlightColor = deriveClayHighlightFor(descriptor.previewPrimary, descriptor.isDark),
+                                shadowColor = Color.Transparent,
+                                extrusionDepth = 1.5.dp,
+                            )
+                            .size(20.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -1020,7 +1132,7 @@ private fun ThemeGalleryCard(
 @Composable
 private fun SwatchDot(
     color: Color,
-    size: androidx.compose.ui.unit.Dp = 11.dp,
+    size: Dp = 11.dp,
 ) {
     Box(
         modifier = Modifier

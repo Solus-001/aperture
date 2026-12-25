@@ -120,8 +120,14 @@ import dev.solus.aperture.player.engine.EqualizerUiState
 import dev.solus.aperture.player.engine.SleepTimerController
 import dev.solus.aperture.player.engine.VlcEqualizerController
 import dev.solus.aperture.theme.ApertureCornerShapes
+import dev.solus.aperture.theme.LocalIsDarkTheme
 import dev.solus.aperture.theme.TabularMonoStyle
+import dev.solus.aperture.theme.TactileClayCard
+import dev.solus.aperture.theme.TactileClayChip
+import dev.solus.aperture.theme.TactileClayIconButton
 import dev.solus.aperture.theme.apertureColors
+import dev.solus.aperture.theme.deriveClayExtrusionFor
+import dev.solus.aperture.theme.tactileClayWell
 import dev.solus.aperture.ui.components.AnimatedEqBars
 import dev.solus.aperture.ui.components.CodecBadge
 import dev.solus.aperture.ui.components.CodecBadgeStyle
@@ -327,49 +333,51 @@ private fun TrackSelectableRow(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val bg = if (selected) scheme.primaryContainer else scheme.surfaceContainer
-    val border = if (selected) scheme.primary.copy(alpha = 0.55f) else MaterialTheme.apertureColors.cardBorder
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
-            .border(1.dp, border, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    TactileClayCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        containerColor = if (selected) scheme.primaryContainer else scheme.surfaceContainer,
+        borderColor = if (selected) scheme.primary.copy(alpha = 0.55f) else null,
+        extrusionDepth = if (selected) 3.5.dp else 2.5.dp,
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = track.name,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                ),
-                color = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val metaParts = listOfNotNull(track.language, track.codec).filter { it.isNotBlank() }
-            if (metaParts.isNotEmpty()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = metaParts.joinToString(" • "),
-                    style = TabularMonoStyle.copy(fontSize = 11.sp),
-                    color = if (selected) {
-                        scheme.onPrimaryContainer.copy(alpha = 0.78f)
-                    } else {
-                        scheme.onSurfaceVariant
-                    },
+                    text = track.name,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                    color = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val metaParts = listOfNotNull(track.language, track.codec).filter { it.isNotBlank() }
+                if (metaParts.isNotEmpty()) {
+                    Text(
+                        text = metaParts.joinToString(" • "),
+                        style = TabularMonoStyle.copy(fontSize = 11.sp),
+                        color = if (selected) {
+                            scheme.onPrimaryContainer.copy(alpha = 0.78f)
+                        } else {
+                            scheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Selected",
+                    tint = scheme.primary,
+                    modifier = Modifier.size(18.dp),
                 )
             }
-        }
-        if (selected) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = "Selected",
-                tint = scheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
         }
     }
 }
@@ -381,17 +389,14 @@ private fun DelayStepperCard(
     range: ClosedFloatingPointRange<Float>,
     onChange: (Long) -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, MaterialTheme.apertureColors.cardBorder, RoundedCornerShape(14.dp)),
+    TactileClayCard(
+        shape = RoundedCornerShape(16.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        extrusionDepth = 3.dp,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -406,12 +411,14 @@ private fun DelayStepperCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    FilledTonalIconButton(
+                    TactileClayIconButton(
                         onClick = { onChange(delayMs - 50L) },
-                        modifier = Modifier.size(30.dp),
-                    ) {
-                        Icon(Icons.Rounded.Remove, contentDescription = "-50ms", modifier = Modifier.size(16.dp))
-                    }
+                        icon = Icons.Rounded.Remove,
+                        contentDescription = "-50ms",
+                        size = 32.dp,
+                        iconSize = 16.dp,
+                        extrusionDepth = 2.5.dp,
+                    )
                     Text(
                         text = "${if (delayMs > 0) "+" else ""}${delayMs} ms",
                         style = TabularMonoStyle.copy(fontWeight = FontWeight.Bold),
@@ -423,12 +430,14 @@ private fun DelayStepperCard(
                         modifier = Modifier.width(74.dp),
                         textAlign = TextAlign.Center,
                     )
-                    FilledTonalIconButton(
+                    TactileClayIconButton(
                         onClick = { onChange(delayMs + 50L) },
-                        modifier = Modifier.size(30.dp),
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "+50ms", modifier = Modifier.size(16.dp))
-                    }
+                        icon = Icons.Rounded.Add,
+                        contentDescription = "+50ms",
+                        size = 32.dp,
+                        iconSize = 16.dp,
+                        extrusionDepth = 2.5.dp,
+                    )
                     if (delayMs != 0L) {
                         TextButton(
                             onClick = { onChange(0L) },
@@ -482,27 +491,31 @@ fun PlaybackSpeedSheet(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                FilledTonalIconButton(
+                TactileClayIconButton(
                     onClick = {
                         onSpeedChange(MediaFormatUtils.clampPlaybackSpeed(currentSpeed - 0.05f))
                     },
-                ) {
-                    Icon(Icons.Rounded.Remove, contentDescription = "Slower")
-                }
+                    icon = Icons.Rounded.Remove,
+                    contentDescription = "Slower",
+                    size = 44.dp,
+                    extrusionDepth = 3.dp,
+                )
                 Text(
                     text = MediaFormatUtils.formatPlaybackSpeed(currentSpeed),
                     style = MaterialTheme.typography.displaySmall.merge(TabularMonoStyle.copy(fontSize = 32.sp)),
                     color = MaterialTheme.colorScheme.primary,
                 )
-                FilledTonalIconButton(
+                TactileClayIconButton(
                     onClick = {
                         onSpeedChange(MediaFormatUtils.clampPlaybackSpeed(currentSpeed + 0.05f))
                     },
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Faster")
-                }
+                    icon = Icons.Rounded.Add,
+                    contentDescription = "Faster",
+                    size = 44.dp,
+                    extrusionDepth = 3.dp,
+                )
             }
 
             Slider(
@@ -521,15 +534,10 @@ fun PlaybackSpeedSheet(
             ) {
                 items(presets) { speed ->
                     val selected = kotlin.math.abs(currentSpeed - speed) < 0.02f
-                    FilterChip(
+                    TactileClayChip(
+                        label = MediaFormatUtils.formatPlaybackSpeed(speed),
                         selected = selected,
                         onClick = { onSpeedChange(speed) },
-                        label = {
-                            Text(
-                                text = MediaFormatUtils.formatPlaybackSpeed(speed),
-                                style = TabularMonoStyle,
-                            )
-                        },
                     )
                 }
             }
@@ -563,46 +571,46 @@ fun AspectRatioSheet(
             items(AspectRatioMode.entries) { mode ->
                 val selected = mode == currentMode
                 val scheme = MaterialTheme.colorScheme
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (selected) scheme.primaryContainer else scheme.surfaceContainer)
-                        .border(
-                            width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) scheme.primary else MaterialTheme.apertureColors.cardBorder,
-                            shape = RoundedCornerShape(14.dp),
-                        )
-                        .clickable {
-                            onSelectMode(mode)
-                            onDismiss()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                TactileClayCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = if (selected) scheme.primaryContainer else scheme.surfaceContainer,
+                    borderColor = if (selected) scheme.primary else null,
+                    extrusionDepth = if (selected) 4.dp else 3.dp,
+                    onClick = {
+                        onSelectMode(mode)
+                        onDismiss()
+                    },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
-                    AspectRatioMiniPreview(
-                        mode = mode,
-                        accent = if (selected) scheme.primary else scheme.onSurfaceVariant,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = mode.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AspectRatioMiniPreview(
+                            mode = mode,
+                            accent = if (selected) scheme.primary else scheme.onSurfaceVariant,
                         )
-                        mode.ratioString?.let {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = it,
-                                style = TabularMonoStyle.copy(fontSize = 10.sp),
-                                color = if (selected) {
-                                    scheme.onPrimaryContainer.copy(alpha = 0.75f)
-                                } else {
-                                    scheme.onSurfaceVariant
-                                },
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            mode.ratioString?.let {
+                                Text(
+                                    text = it,
+                                    style = TabularMonoStyle.copy(fontSize = 10.sp),
+                                    color = if (selected) {
+                                        scheme.onPrimaryContainer.copy(alpha = 0.75f)
+                                    } else {
+                                        scheme.onSurfaceVariant
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -1250,17 +1258,14 @@ private fun InspectorGroupCard(
     title: String,
     rows: List<Pair<String, String>>,
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, MaterialTheme.apertureColors.cardBorder, RoundedCornerShape(14.dp)),
+    TactileClayCard(
+        shape = RoundedCornerShape(16.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        extrusionDepth = 3.dp,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(14.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1540,17 +1545,15 @@ fun EqualizerPanel(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Master toggle & utility actions
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, MaterialTheme.apertureColors.cardBorder, RoundedCornerShape(16.dp)),
+        TactileClayCard(
+            shape = RoundedCornerShape(18.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            extrusionDepth = 3.5.dp,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -1654,27 +1657,24 @@ fun EqualizerPanel(
                 items(eqState.builtInPresets, key = { it.index }) { preset ->
                     val selected = eqState.selectedPresetIndex == preset.index &&
                         eqState.selectedCustomPresetId == null
-                    FilterChip(
+                    TactileClayChip(
+                        label = preset.name,
                         selected = selected,
                         onClick = { onSelectBuiltInPreset(preset.index) },
-                        label = { Text(preset.name) },
                     )
                 }
             }
         }
 
         // Preamp Control
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, MaterialTheme.apertureColors.cardBorder, RoundedCornerShape(14.dp)),
+        TactileClayCard(
+            shape = RoundedCornerShape(16.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            extrusionDepth = 3.dp,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1705,17 +1705,15 @@ fun EqualizerPanel(
         }
 
         // 10-Band Interactive Vertical Graphic Equalizer Deck
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, MaterialTheme.apertureColors.cardBorder, RoundedCornerShape(18.dp)),
+        TactileClayCard(
+            shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            extrusionDepth = 4.dp,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 14.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1775,6 +1773,7 @@ private fun VerticalEqBandFader(
 ) {
     val extended = MaterialTheme.apertureColors
     val scheme = MaterialTheme.colorScheme
+    val isDark = LocalIsDarkTheme.current
     val activeAlpha = if (enabled) 1f else 0.38f
 
     Column(
@@ -1792,8 +1791,12 @@ private fun VerticalEqBandFader(
 
         Box(
             modifier = Modifier
-                .width(28.dp)
+                .width(26.dp)
                 .height(152.dp)
+                .tactileClayWell(
+                    shape = ApertureCornerShapes.Pill,
+                    wellColor = extended.clayWellBg,
+                )
                 .pointerInput(enabled, band.index) {
                     if (!enabled) return@pointerInput
                     detectTapGestures { offset ->
@@ -1816,14 +1819,15 @@ private fun VerticalEqBandFader(
             val normalized = ((band.levelDb + 20f) / 40f).coerceIn(0f, 1f)
             val eqStart = extended.eqBarStart.copy(alpha = activeAlpha)
             val eqEnd = extended.eqBarEnd.copy(alpha = activeAlpha)
-            val trackBg = scheme.surfaceContainerHighest.copy(alpha = 0.8f)
-            val zeroLine = scheme.outline.copy(alpha = 0.4f)
+            val zeroLine = scheme.outline.copy(alpha = 0.45f)
             val thumbColor = scheme.primary.copy(alpha = activeAlpha)
+            val thumbExtrusion = deriveClayExtrusionFor(scheme.primary, isDark).copy(alpha = activeAlpha)
 
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val trackW = 5.dp.toPx()
+                if (size.width <= 0f || size.height <= 0f) return@Canvas
+                val trackW = 6.dp.toPx()
                 val cx = size.width / 2f
-                val padV = 8.dp.toPx()
+                val padV = 10.dp.toPx()
                 val usableH = (size.height - padV * 2f).coerceAtLeast(1f)
                 val midY = padV + usableH / 2f
                 val thumbY = padV + usableH * (1f - normalized)
@@ -1831,17 +1835,9 @@ private fun VerticalEqBandFader(
                 // Zero dB hairline reference
                 drawLine(
                     color = zeroLine,
-                    start = Offset(cx - 8.dp.toPx(), midY),
-                    end = Offset(cx + 8.dp.toPx(), midY),
+                    start = Offset(cx - 7.dp.toPx(), midY),
+                    end = Offset(cx + 7.dp.toPx(), midY),
                     strokeWidth = 1.dp.toPx(),
-                )
-
-                // Full background track
-                drawRoundRect(
-                    color = trackBg,
-                    topLeft = Offset(cx - trackW / 2f, padV),
-                    size = Size(trackW, usableH),
-                    cornerRadius = CornerRadius(trackW / 2f),
                 )
 
                 // Active fill from 0 dB center toward thumb
@@ -1856,16 +1852,21 @@ private fun VerticalEqBandFader(
                     )
                 }
 
-                // Precision circular fader knob
+                // Extruded 3D clay circular fader cap
+                drawCircle(
+                    color = thumbExtrusion,
+                    radius = 7.dp.toPx(),
+                    center = Offset(cx, thumbY + 2.dp.toPx()),
+                )
                 drawCircle(
                     color = thumbColor,
-                    radius = 6.5.dp.toPx(),
+                    radius = 7.dp.toPx(),
                     center = Offset(cx, thumbY),
                 )
                 drawCircle(
-                    color = Color.White.copy(alpha = activeAlpha),
-                    radius = 2.5.dp.toPx(),
-                    center = Offset(cx, thumbY),
+                    color = Color.White.copy(alpha = activeAlpha * 0.9f),
+                    radius = 2.6.dp.toPx(),
+                    center = Offset(cx - 0.8.dp.toPx(), thumbY - 0.8.dp.toPx()),
                 )
             }
         }

@@ -15,15 +15,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.solus.aperture.theme.ApertureCornerShapes
 import dev.solus.aperture.theme.CodecBadgeTextStyle
+import dev.solus.aperture.theme.LocalIsDarkTheme
+import dev.solus.aperture.theme.LocalTactileClayEnabled
 import dev.solus.aperture.theme.TabularMonoStyle
 import dev.solus.aperture.theme.apertureColors
+import dev.solus.aperture.theme.deriveClayExtrusionFor
+import dev.solus.aperture.theme.deriveClayHighlightFor
+import dev.solus.aperture.theme.tactileClaySurface
 import java.util.Locale
 
 /**
  * Visual emphasis level for [CodecBadge] tags.
  */
 enum class CodecBadgeStyle {
-    /** Standard subtle surface badge for cards and lists. */
+    /** Standard subtle sculpted badge for cards and lists. */
     STANDARD,
 
     /** Highlighted primary accent pill (e.g. 4K, HDR, Lossless). */
@@ -36,6 +41,7 @@ enum class CodecBadgeStyle {
 /**
  * Crisp precision pill tag displaying format, resolution, or codec metadata
  * (`4K`, `HDR`, `HEVC`, `AV1`, `MKV`, `FLAC`, `OPUS`, `STREAM`, etc.) using tabular monospace numerals.
+ * Gains subtle micro-extruded clay sculpting in standard UI when [LocalTactileClayEnabled] is true.
  */
 @Composable
 fun CodecBadge(
@@ -45,6 +51,8 @@ fun CodecBadge(
 ) {
     val extended = MaterialTheme.apertureColors
     val scheme = MaterialTheme.colorScheme
+    val isDark = LocalIsDarkTheme.current
+    val clayEnabled = LocalTactileClayEnabled.current
 
     val bgColor: Color
     val fgColor: Color
@@ -68,12 +76,36 @@ fun CodecBadge(
         }
     }
 
-    Box(
-        modifier = modifier
+    val badgeModifier = if (clayEnabled && style != CodecBadgeStyle.MEDIA_OVERLAY) {
+        modifier
+            .tactileClaySurface(
+                shape = ApertureCornerShapes.Badge,
+                containerColor = bgColor,
+                extrusionColor = if (style == CodecBadgeStyle.ACCENT) {
+                    deriveClayExtrusionFor(scheme.primaryContainer, isDark)
+                } else {
+                    extended.clayExtrusion
+                },
+                highlightColor = if (style == CodecBadgeStyle.ACCENT) {
+                    deriveClayHighlightFor(scheme.primary, isDark)
+                } else {
+                    extended.clayHighlight
+                },
+                shadowColor = Color.Transparent,
+                extrusionDepth = 1.5.dp,
+                borderColor = if (style == CodecBadgeStyle.ACCENT) borderColor else null,
+            )
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    } else {
+        modifier
             .clip(ApertureCornerShapes.Badge)
             .background(bgColor)
             .border(width = 0.75.dp, color = borderColor, shape = ApertureCornerShapes.Badge)
-            .padding(horizontal = 6.dp, vertical = 2.5.dp),
+            .padding(horizontal = 6.dp, vertical = 2.5.dp)
+    }
+
+    Box(
+        modifier = badgeModifier,
         contentAlignment = Alignment.Center,
     ) {
         Text(

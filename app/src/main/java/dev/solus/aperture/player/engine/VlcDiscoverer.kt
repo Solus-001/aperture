@@ -79,6 +79,11 @@ class VlcDiscoverer(
     private fun ensureLibVlc(): LibVLC {
         val existing = libVlc
         if (existing != null && !existing.isReleased) return existing
+        if (!LibVlcNativeLoader.ensureLoaded()) {
+            throw IllegalStateException(
+                LibVlcNativeLoader.errorMessage ?: "LibVLC native library could not be loaded",
+            )
+        }
         val created = LibVLC(
             appContext,
             arrayListOf(

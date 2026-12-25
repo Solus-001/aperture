@@ -1,11 +1,14 @@
 package dev.solus.aperture.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +32,6 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -52,9 +54,15 @@ import androidx.compose.ui.unit.dp
 import dev.solus.aperture.theme.ApertureCornerShapes
 import dev.solus.aperture.theme.ApertureMotion
 import dev.solus.aperture.theme.LocalHapticsEnabled
+import dev.solus.aperture.theme.LocalIsDarkTheme
 import dev.solus.aperture.theme.LocalReduceMotion
+import dev.solus.aperture.theme.LocalTactileClayEnabled
 import dev.solus.aperture.theme.apertureColors
 import dev.solus.aperture.theme.aperturePressScale
+import dev.solus.aperture.theme.deriveClayExtrusionFor
+import dev.solus.aperture.theme.deriveClayHighlightFor
+import dev.solus.aperture.theme.tactileClaySurface
+import dev.solus.aperture.theme.tactileClayWell
 
 /**
  * Navigation item descriptor for [FloatingBottomBar].
@@ -104,8 +112,9 @@ val DefaultApertureNavItems: List<FloatingNavItem> = listOf(
 )
 
 /**
- * Floating translucent Material 3 navigation dock with spring-animated active pills,
- * hairline borders, and tactile feedback across Aperture's 5 main tabs.
+ * Tactile sculpted floating navigation dock with a recessed clay dock channel and a
+ * spring-animated 3D extruded active clay pill that pops out of the dock across Aperture's 5 tabs.
+ * Gracefully adapts to a sleek translucent flat dock when [LocalTactileClayEnabled] is false.
  */
 @Composable
 fun FloatingBottomBar(
@@ -116,52 +125,77 @@ fun FloatingBottomBar(
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val isDark = LocalIsDarkTheme.current
     val reduceMotion = LocalReduceMotion.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val clayEnabled = LocalTactileClayEnabled.current
     val haptic = LocalHapticFeedback.current
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            modifier = Modifier
+        val dockModifier = if (clayEnabled) {
+            Modifier
                 .fillMaxWidth()
+                .tactileClaySurface(
+                    shape = ApertureCornerShapes.Dock,
+                    containerColor = scheme.surfaceContainer,
+                    extrusionColor = extended.clayExtrusion,
+                    highlightColor = extended.clayHighlight,
+                    shadowColor = extended.clayShadow,
+                    extrusionDepth = 4.dp,
+                )
+                .padding(5.dp)
+                .tactileClayWell(
+                    shape = ApertureCornerShapes.Card,
+                    wellColor = extended.clayWellBg,
+                    innerShadowColor = extended.clayWellShadow,
+                    highlightColor = extended.clayHighlight,
+                )
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .clip(ApertureCornerShapes.Dock)
+                .background(extended.glassSurface)
                 .border(
                     width = 1.dp,
                     color = extended.glassBorder,
                     shape = ApertureCornerShapes.Dock,
-                ),
-            shape = ApertureCornerShapes.Dock,
-            color = extended.glassSurface,
-            tonalElevation = 6.dp,
-            shadowElevation = 12.dp,
-        ) {
+                )
+        }
+
+        Box(modifier = dockModifier) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 7.dp),
+                    .padding(horizontal = 5.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 items.forEach { item ->
                     val isSelected = item.id == selectedId
                     val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
 
-                    val pillColor by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            scheme.primary.copy(alpha = 0.16f)
-                        } else {
-                            Color.Transparent
+                    val pillBgColor by animateColorAsState(
+                        targetValue = when {
+                            isSelected && clayEnabled -> scheme.primary
+                            isSelected -> scheme.primary.copy(alpha = 0.16f)
+                            else -> Color.Transparent
                         },
                         animationSpec = ApertureMotion.colorTween(reduceMotion),
                         label = "nav_pill_${item.id}",
                     )
                     val iconTint by animateColorAsState(
-                        targetValue = if (isSelected) scheme.primary else scheme.onSurfaceVariant,
+                        targetValue = when {
+                            isSelected && clayEnabled -> scheme.onPrimary
+                            isSelected -> scheme.primary
+                            else -> scheme.onSurfaceVariant
+                        },
                         animationSpec = ApertureMotion.colorTween(reduceMotion),
                         label = "nav_icon_${item.id}",
                     )
@@ -175,8 +209,13 @@ fun FloatingBottomBar(
                         animationSpec = ApertureMotion.expressiveSpring(),
                         label = "nav_scale_${item.id}",
                     )
+                    val pillExtrusion by animateDpAsState(
+                        targetValue = if (isSelected) 3.dp else 0.dp,
+                        animationSpec = if (reduceMotion) snap() else ApertureMotion.snappySpring(),
+                        label = "nav_extrusion_${item.id}",
+                    )
                     val indicatorAlpha by animateFloatAsState(
-                        targetValue = if (isSelected) 1f else 0f,
+                        targetValue = if (isSelected && !clayEnabled) 1f else 0f,
                         animationSpec = ApertureMotion.snappySpring(),
                         label = "nav_ind_${item.id}",
                     )
@@ -184,7 +223,13 @@ fun FloatingBottomBar(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .aperturePressScale(interactionSource, pressedScale = 0.94f)
+                            .then(
+                                if (!clayEnabled) {
+                                    Modifier.aperturePressScale(interactionSource, pressedScale = 0.94f)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .clip(ApertureCornerShapes.Card)
                             .semantics { selected = isSelected }
                             .clickable(
@@ -197,21 +242,42 @@ fun FloatingBottomBar(
                                 }
                                 onSelect(item)
                             }
-                            .padding(vertical = 3.dp),
+                            .padding(vertical = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .width(52.dp)
-                                .height(30.dp)
-                                .clip(ApertureCornerShapes.Pill)
-                                .background(pillColor)
-                                .border(
-                                    width = if (isSelected) 0.75.dp else 0.dp,
-                                    color = if (isSelected) scheme.primary.copy(alpha = 0.30f) else Color.Transparent,
+                        val pillModifier = if (clayEnabled && isSelected) {
+                            Modifier
+                                .tactileClaySurface(
                                     shape = ApertureCornerShapes.Pill,
-                                ),
+                                    containerColor = pillBgColor,
+                                    extrusionColor = deriveClayExtrusionFor(pillBgColor, isDark),
+                                    highlightColor = deriveClayHighlightFor(pillBgColor, isDark),
+                                    shadowColor = extended.clayShadow,
+                                    extrusionDepth = pillExtrusion,
+                                    pressed = isPressed,
+                                )
+                                .width(52.dp)
+                                .height(29.dp)
+                        } else {
+                            Modifier
+                                .width(52.dp)
+                                .height(32.dp)
+                                .clip(ApertureCornerShapes.Pill)
+                                .background(if (!clayEnabled) pillBgColor else Color.Transparent)
+                                .border(
+                                    width = if (!clayEnabled && isSelected) 0.75.dp else 0.dp,
+                                    color = if (!clayEnabled && isSelected) {
+                                        scheme.primary.copy(alpha = 0.30f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    shape = ApertureCornerShapes.Pill,
+                                )
+                        }
+
+                        Box(
+                            modifier = pillModifier,
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -219,7 +285,7 @@ fun FloatingBottomBar(
                                 contentDescription = item.label,
                                 tint = iconTint,
                                 modifier = Modifier
-                                    .size(21.dp)
+                                    .size(20.dp)
                                     .graphicsLayer {
                                         scaleX = iconScale
                                         scaleY = iconScale
@@ -229,20 +295,22 @@ fun FloatingBottomBar(
                         Text(
                             text = item.label,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             ),
                             color = labelTint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Box(
-                            modifier = Modifier
-                                .width(14.dp)
-                                .height(2.dp)
-                                .graphicsLayer { alpha = indicatorAlpha }
-                                .clip(ApertureCornerShapes.Pill)
-                                .background(scheme.primary),
-                        )
+                        if (!clayEnabled) {
+                            Box(
+                                modifier = Modifier
+                                    .width(14.dp)
+                                    .height(2.dp)
+                                    .graphicsLayer { alpha = indicatorAlpha }
+                                    .clip(ApertureCornerShapes.Pill)
+                                    .background(scheme.primary),
+                            )
+                        }
                     }
                 }
             }

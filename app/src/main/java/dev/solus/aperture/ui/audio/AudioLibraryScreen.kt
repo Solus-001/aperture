@@ -94,9 +94,12 @@ import dev.solus.aperture.domain.model.MediaItem
 import dev.solus.aperture.domain.model.PlaylistWithCount
 import dev.solus.aperture.theme.ApertureCornerShapes
 import dev.solus.aperture.theme.TabularMonoStyle
+import dev.solus.aperture.theme.TactileClayButton
+import dev.solus.aperture.theme.TactileClayCard
+import dev.solus.aperture.theme.TactileClayChip
 import dev.solus.aperture.theme.apertureColors
-import dev.solus.aperture.theme.aperturePressScale
 import dev.solus.aperture.theme.staggeredEntrance
+import dev.solus.aperture.theme.tactileClayWell
 import dev.solus.aperture.ui.components.AlbumGridCard
 import dev.solus.aperture.ui.components.ArtistRow
 import dev.solus.aperture.ui.components.AudioTrackRow
@@ -223,20 +226,23 @@ fun AudioLibraryScreen(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    GlassPillButton(
+                    TactileClayButton(
                         onClick = { onPlayTracks(state.tracks, 0, false) },
                         icon = Icons.Rounded.PlayArrow,
                         text = "Play All",
-                        selected = true,
+                        extrusionDepth = 3.5.dp,
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     )
-                    GlassPillButton(
+                    TactileClayButton(
                         onClick = { onPlayTracks(state.tracks, 0, true) },
                         icon = Icons.Rounded.Shuffle,
                         text = "Shuffle All",
+                        containerColor = scheme.surfaceContainerHigh,
+                        contentColor = scheme.onSurface,
+                        extrusionDepth = 3.5.dp,
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     )
                 }
             }
@@ -249,12 +255,14 @@ fun AudioLibraryScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
 
-            // Animated Pill Sub-Tabs
+            // Tactile Clay Pill Sub-Tabs inside sculpted well
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .tactileClayWell(shape = ApertureCornerShapes.Pill)
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AudioSubTab.entries.forEach { tab ->
@@ -265,11 +273,10 @@ fun AudioLibraryScreen(
                         AudioSubTab.GENRES -> state.genres.size
                         AudioSubTab.PLAYLISTS -> state.playlists.size
                     }
-                    GlassPillButton(
-                        onClick = { viewModel.selectTab(tab) },
-                        text = if (count > 0) "${tab.label} ($count)" else tab.label,
+                    TactileClayChip(
+                        label = if (count > 0) "${tab.label} ($count)" else tab.label,
                         selected = state.selectedTab == tab,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+                        onClick = { viewModel.selectTab(tab) },
                     )
                 }
             }
@@ -962,81 +969,79 @@ private fun GenreAccordionCard(
     val extended = MaterialTheme.apertureColors
     var expanded by rememberSaveable(genre.name) { mutableStateOf(false) }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    TactileClayCard(
+        modifier = modifier.fillMaxWidth(),
+        extrusionDepth = 4.dp,
+        contentPadding = PaddingValues(12.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button) { expanded = !expanded },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(ApertureCornerShapes.Thumbnail)
-                    .background(scheme.primaryContainer.copy(alpha = 0.55f)),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.MusicNote,
-                    contentDescription = null,
-                    tint = scheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = genre.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${genre.trackCount} tracks • ${MediaFormatUtils.formatDuration(genre.totalDurationMs)}",
-                    style = TabularMonoStyle,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-            GlassIconButton(
-                icon = Icons.Rounded.PlayArrow,
-                contentDescription = "Play ${genre.name}",
-                onClick = onPlayAll,
-                size = 36.dp,
-                iconSize = 18.dp,
-            )
-            Icon(
-                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                contentDescription = if (expanded) "Collapse" else "Expand",
-                tint = scheme.onSurfaceVariant,
-            )
-        }
-
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                HorizontalDivider(color = extended.cardBorder)
-                genre.items.forEachIndexed { idx, track ->
-                    val isCurrent = currentPlayingUri == track.uri
-                    AudioTrackRow(
-                        item = track,
-                        isCurrentTrack = isCurrent,
-                        isPlaying = isCurrent && isPlaying,
-                        onClick = { onPlayTrack(idx) },
-                        onFavoriteClick = { onFavoriteTrack(track) },
-                        onMoreClick = { onMoreTrack(track) },
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(ApertureCornerShapes.Thumbnail)
+                        .background(scheme.primaryContainer.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(22.dp),
                     )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = genre.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${genre.trackCount} tracks • ${MediaFormatUtils.formatDuration(genre.totalDurationMs)}",
+                        style = TabularMonoStyle,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                GlassIconButton(
+                    icon = Icons.Rounded.PlayArrow,
+                    contentDescription = "Play ${genre.name}",
+                    onClick = onPlayAll,
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = scheme.onSurfaceVariant,
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HorizontalDivider(color = extended.cardBorder)
+                    genre.items.forEachIndexed { idx, track ->
+                        val isCurrent = currentPlayingUri == track.uri
+                        AudioTrackRow(
+                            item = track,
+                            isCurrentTrack = isCurrent,
+                            isPlaying = isCurrent && isPlaying,
+                            onClick = { onPlayTrack(idx) },
+                            onFavoriteClick = { onFavoriteTrack(track) },
+                            onMoreClick = { onMoreTrack(track) },
+                        )
+                    }
                 }
             }
         }
@@ -1052,103 +1057,96 @@ private fun PlaylistCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val extended = MaterialTheme.apertureColors
-    val interactionSource = remember { MutableInteractionSource() }
     var menuExpanded by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.985f)
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    TactileClayCard(
+        modifier = modifier.fillMaxWidth(),
+        extrusionDepth = 4.dp,
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(ApertureCornerShapes.Thumbnail)
-                .background(scheme.secondaryContainer.copy(alpha = 0.65f)),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                contentDescription = null,
-                tint = scheme.onSecondaryContainer,
-                modifier = Modifier.size(24.dp),
-            )
-        }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = playlist.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = scheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${playlist.itemCount} ${if (playlist.itemCount == 1) "item" else "items"}",
-                style = TabularMonoStyle,
-                color = scheme.onSurfaceVariant,
-            )
-        }
-
-        Box {
-            IconButton(onClick = { menuExpanded = true }) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "Playlist options",
-                    tint = scheme.onSurfaceVariant,
-                )
-            }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(ApertureCornerShapes.Thumbnail)
+                    .background(scheme.secondaryContainer.copy(alpha = 0.65f)),
+                contentAlignment = Alignment.Center,
             ) {
-                DropdownMenuItem(
-                    text = { Text("Rename") },
-                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                    onClick = {
-                        menuExpanded = false
-                        onRename()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Delete", color = scheme.error) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Rounded.Delete,
-                            contentDescription = null,
-                            tint = scheme.error,
-                        )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onDelete()
-                    },
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                    contentDescription = null,
+                    tint = scheme.onSecondaryContainer,
+                    modifier = Modifier.size(24.dp),
                 )
             }
-        }
 
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = scheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = playlist.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${playlist.itemCount} ${if (playlist.itemCount == 1) "item" else "items"}",
+                    style = TabularMonoStyle,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Playlist options",
+                        tint = scheme.onSurfaceVariant,
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Rename") },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onRename()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete", color = scheme.error) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Delete,
+                                contentDescription = null,
+                                tint = scheme.error,
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onDelete()
+                        },
+                    )
+                }
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 

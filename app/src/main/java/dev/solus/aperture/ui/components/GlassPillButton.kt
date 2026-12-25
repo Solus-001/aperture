@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,14 +33,23 @@ import androidx.compose.ui.unit.dp
 import dev.solus.aperture.theme.ApertureCornerShapes
 import dev.solus.aperture.theme.ApertureMotion
 import dev.solus.aperture.theme.LocalHapticsEnabled
+import dev.solus.aperture.theme.LocalIsDarkTheme
 import dev.solus.aperture.theme.LocalReduceMotion
+import dev.solus.aperture.theme.LocalTactileClayEnabled
 import dev.solus.aperture.theme.apertureColors
 import dev.solus.aperture.theme.aperturePressScale
+import dev.solus.aperture.theme.deriveClayExtrusionFor
+import dev.solus.aperture.theme.deriveClayHighlightFor
+import dev.solus.aperture.theme.tactileClaySurface
 
 /**
- * Precision translucent glass pill control designed for player chrome, filter bars,
- * and quick-action rails. Includes spring press-scale bounce, hairline glass border,
- * and optional haptic click feedback.
+ * Precision tactile pill control designed for player chrome, filter bars, and quick-action rails.
+ *
+ * - In standard UI ([onMediaOverlay] == false), renders as a sculpted **Tactile Extrusion Clay**
+ *   pill that physically compresses into its base on press (falling back to crisp Material 3 glass
+ *   when [LocalTactileClayEnabled] is false).
+ * - Over cinema video ([onMediaOverlay] == true), renders as crisp dark translucent cinema glass
+ *   with tactile bevel polish so video frames remain unobstructed.
  */
 @Composable
 fun GlassPillButton(
@@ -56,19 +66,26 @@ fun GlassPillButton(
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val isDark = LocalIsDarkTheme.current
     val reduceMotion = LocalReduceMotion.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val clayEnabled = LocalTactileClayEnabled.current
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val useClayPill = clayEnabled && !onMediaOverlay
 
     val targetBg = when {
         selected && onMediaOverlay -> scheme.primary
+        selected && useClayPill -> scheme.primary
         selected -> scheme.primaryContainer
         onMediaOverlay -> Color(0xAD0D0E14)
+        useClayPill -> scheme.surfaceContainerHigh
         else -> extended.glassSurface
     }
     val targetFg = when {
-        selected && onMediaOverlay -> scheme.onPrimary
+        selected && (onMediaOverlay || useClayPill) -> scheme.onPrimary
         selected -> scheme.onPrimaryContainer
         onMediaOverlay -> Color(0xFFF3F5FA)
         else -> scheme.onSurface
@@ -95,12 +112,25 @@ fun GlassPillButton(
         label = "glass_pill_border",
     )
 
-    Row(
-        modifier = modifier
+    val surfaceModifier = if (useClayPill) {
+        modifier.tactileClaySurface(
+            shape = ApertureCornerShapes.Pill,
+            containerColor = bgColor,
+            extrusionColor = if (selected) deriveClayExtrusionFor(bgColor, isDark) else extended.clayExtrusion,
+            highlightColor = if (selected) deriveClayHighlightFor(bgColor, isDark) else extended.clayHighlight,
+            extrusionDepth = if (selected) 3.dp else 2.5.dp,
+            pressed = isPressed && enabled,
+        )
+    } else {
+        modifier
             .aperturePressScale(interactionSource, pressedScale = 0.94f)
             .clip(ApertureCornerShapes.Pill)
             .background(bgColor)
             .border(width = 1.dp, color = borderColor, shape = ApertureCornerShapes.Pill)
+    }
+
+    Row(
+        modifier = surfaceModifier
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -137,7 +167,7 @@ fun GlassPillButton(
 }
 
 /**
- * Circular translucent glass icon button for player HUD overlays and floating controls.
+ * Circular tactile clay / translucent glass icon button for app toolbars and player HUD overlays.
  */
 @Composable
 fun GlassIconButton(
@@ -153,19 +183,25 @@ fun GlassIconButton(
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val isDark = LocalIsDarkTheme.current
     val reduceMotion = LocalReduceMotion.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val clayEnabled = LocalTactileClayEnabled.current
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val useClay = clayEnabled && !onMediaOverlay
 
     val targetBg = when {
-        selected && onMediaOverlay -> scheme.primary
+        selected && (onMediaOverlay || useClay) -> scheme.primary
         selected -> scheme.primaryContainer
         onMediaOverlay -> Color(0xAD0D0E14)
+        useClay -> scheme.surfaceContainerHigh
         else -> extended.glassSurface
     }
     val targetFg = when {
-        selected && onMediaOverlay -> scheme.onPrimary
+        selected && (onMediaOverlay || useClay) -> scheme.onPrimary
         selected -> scheme.onPrimaryContainer
         onMediaOverlay -> Color(0xFFF3F5FA)
         else -> scheme.onSurface
@@ -187,24 +223,38 @@ fun GlassIconButton(
         label = "glass_icon_fg",
     )
 
-    Box(
-        modifier = modifier
+    val boxModifier = if (useClay) {
+        modifier
+            .tactileClaySurface(
+                shape = ApertureCornerShapes.Pill,
+                containerColor = bgColor,
+                extrusionColor = if (selected) deriveClayExtrusionFor(bgColor, isDark) else extended.clayExtrusion,
+                highlightColor = if (selected) deriveClayHighlightFor(bgColor, isDark) else extended.clayHighlight,
+                extrusionDepth = 3.dp,
+                pressed = isPressed && enabled,
+            )
+            .size(size)
+    } else {
+        modifier
             .size(size)
             .aperturePressScale(interactionSource, pressedScale = 0.92f)
             .clip(ApertureCornerShapes.Pill)
             .background(bgColor)
             .border(width = 1.dp, color = targetBorder, shape = ApertureCornerShapes.Pill)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-            ) {
-                if (hapticsEnabled) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                onClick()
-            },
+    }
+
+    Box(
+        modifier = boxModifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            role = Role.Button,
+        ) {
+            if (hapticsEnabled) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            onClick()
+        },
         contentAlignment = Alignment.Center,
     ) {
         Icon(

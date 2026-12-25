@@ -95,8 +95,12 @@ import dev.solus.aperture.domain.model.VideoFolder
 import dev.solus.aperture.domain.model.VideoViewMode
 import dev.solus.aperture.theme.ApertureCornerShapes
 import dev.solus.aperture.theme.TabularMonoStyle
+import dev.solus.aperture.theme.TactileClayButton
+import dev.solus.aperture.theme.TactileClayCard
+import dev.solus.aperture.theme.TactileClayChip
 import dev.solus.aperture.theme.apertureColors
 import dev.solus.aperture.theme.staggeredEntrance
+import dev.solus.aperture.theme.tactileClayWell
 import dev.solus.aperture.ui.components.ApertureLogo
 import dev.solus.aperture.ui.components.CodecBadge
 import dev.solus.aperture.ui.components.CodecBadgeStyle
@@ -274,25 +278,27 @@ fun VideoLibraryScreen(
                 },
             )
 
-            // Quick View-Mode Pill Selector
+            // Quick View-Mode Tactile Clay Selector Well
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .tactileClayWell(shape = ApertureCornerShapes.Pill)
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 VideoViewMode.entries.forEach { mode ->
-                    GlassPillButton(
+                    TactileClayChip(
+                        label = mode.label,
+                        selected = state.viewMode == mode,
                         onClick = { viewModel.setViewMode(mode) },
-                        text = mode.label,
-                        icon = when (mode) {
+                        leadingIcon = when (mode) {
                             VideoViewMode.GRID -> Icons.Rounded.GridView
                             VideoViewMode.LIST -> Icons.AutoMirrored.Rounded.ViewList
                             VideoViewMode.FOLDERS -> Icons.Rounded.Folder
                         },
-                        selected = state.viewMode == mode,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -646,11 +652,12 @@ fun FolderDetailScreen(
                     )
                 }
                 if (folder != null && folder.items.isNotEmpty()) {
-                    GlassPillButton(
+                    TactileClayButton(
                         onClick = { onPlayVideo(folder.items.first(), folder.items) },
                         icon = Icons.Rounded.PlayArrow,
                         text = "Play All",
-                        selected = true,
+                        extrusionDepth = 3.5.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
                     )
                 }
             }
@@ -796,69 +803,69 @@ fun MediaPermissionRationaleCard(
 ) {
     val scheme = MaterialTheme.colorScheme
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(1.dp, scheme.primary.copy(alpha = 0.40f), ApertureCornerShapes.Card)
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    TactileClayCard(
+        modifier = modifier.fillMaxWidth(),
+        borderColor = scheme.primary.copy(alpha = 0.40f),
+        extrusionDepth = 4.5.dp,
+        contentPadding = PaddingValues(20.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(ApertureCornerShapes.Thumbnail)
-                    .background(scheme.primaryContainer),
-                contentAlignment = Alignment.Center,
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.LockOpen,
-                    contentDescription = null,
-                    tint = scheme.onPrimaryContainer,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onSurface,
-                )
-                Text(
-                    text = "Local files never leave your device",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.primary,
-                )
-            }
-        }
-
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-        )
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Button(
-                onClick = onGrantPermission,
-                shape = ApertureCornerShapes.Pill,
-            ) {
-                Text(text = "Grant Access")
-            }
-            if (onOpenFile != null) {
-                OutlinedButton(
-                    onClick = onOpenFile,
-                    shape = ApertureCornerShapes.Pill,
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(ApertureCornerShapes.Thumbnail)
+                        .background(scheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = "Open File via Picker")
+                    Icon(
+                        imageVector = Icons.Rounded.LockOpen,
+                        contentDescription = null,
+                        tint = scheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = scheme.onSurface,
+                    )
+                    Text(
+                        text = "Local files never leave your device",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.primary,
+                    )
+                }
+            }
+
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TactileClayButton(
+                    onClick = onGrantPermission,
+                    text = "Grant Access",
+                    extrusionDepth = 3.5.dp,
+                )
+                if (onOpenFile != null) {
+                    TactileClayButton(
+                        onClick = onOpenFile,
+                        text = "Open File",
+                        icon = Icons.Rounded.FolderOpen,
+                        containerColor = scheme.surfaceContainerHigh,
+                        contentColor = scheme.onSurface,
+                        extrusionDepth = 3.dp,
+                    )
                 }
             }
         }

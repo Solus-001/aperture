@@ -9,8 +9,12 @@ import dev.solus.aperture.domain.model.DarkModeOption
 import dev.solus.aperture.domain.model.DeinterlaceMode
 import dev.solus.aperture.domain.model.HardwareAccelMode
 import dev.solus.aperture.domain.model.ThemeId
+import dev.solus.aperture.domain.model.YtDlpInitState
+import dev.solus.aperture.domain.model.YtDlpQualityPreset
+import dev.solus.aperture.domain.model.YtDlpUpdateChannel
 import dev.solus.aperture.domain.preferences.PreferencesRepository
 import dev.solus.aperture.domain.preferences.UserPreferences
+import dev.solus.aperture.player.ytdlp.YtDlpManager
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -19,6 +23,7 @@ import kotlinx.coroutines.launch
 class SettingsViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val mediaRepository: MediaRepository,
+    private val ytDlpManager: YtDlpManager,
     private val clearThumbnailCacheAction: suspend () -> Unit,
 ) : ViewModel() {
 
@@ -29,12 +34,55 @@ class SettingsViewModel(
             initialValue = UserPreferences(),
         )
 
+    val ytDlpInitState: StateFlow<YtDlpInitState> = ytDlpManager.initState
+    val ytDlpVersion: StateFlow<String?> = ytDlpManager.ytDlpVersion
+    val ytDlpUpdateStatus: StateFlow<String?> = ytDlpManager.updateStatus
+    val isUpdatingYtDlp: StateFlow<Boolean> = ytDlpManager.isUpdating
+
     // Appearance
     fun setThemeId(themeId: ThemeId) = launch { preferencesRepository.setThemeId(themeId) }
     fun setDarkModeOption(option: DarkModeOption) = launch { preferencesRepository.setDarkModeOption(option) }
     fun setAmoledBlack(enabled: Boolean) = launch { preferencesRepository.setAmoledBlack(enabled) }
+    fun setTactileClayEnabled(enabled: Boolean) = launch { preferencesRepository.setTactileClayEnabled(enabled) }
     fun setReduceMotion(enabled: Boolean) = launch { preferencesRepository.setReduceMotion(enabled) }
     fun setHapticsEnabled(enabled: Boolean) = launch { preferencesRepository.setHapticsEnabled(enabled) }
+
+    // yt-dlp Engine
+    fun setYtDlpAutoResolveStreams(enabled: Boolean) = launch {
+        preferencesRepository.setYtDlpAutoResolveStreams(enabled)
+    }
+
+    fun setYtDlpPreferredQuality(preset: YtDlpQualityPreset) = launch {
+        preferencesRepository.setYtDlpPreferredQuality(preset)
+    }
+
+    fun setYtDlpAudioFormat(format: String) = launch {
+        preferencesRepository.setYtDlpAudioFormat(format)
+    }
+
+    fun setYtDlpUpdateChannel(channel: YtDlpUpdateChannel) = launch {
+        preferencesRepository.setYtDlpUpdateChannel(channel)
+    }
+
+    fun refreshYtDlpVersion() {
+        ytDlpManager.refreshVersionAsync()
+    }
+
+    fun updateYtDlpNow(onFinished: (String) -> Unit) {
+        viewModelScope.launch {
+            val channel = preferences.value.ytDlpUpdateChannel
+            val result = ytDlpManager.updateYtDlp(channel)
+            val message = result.fold(
+                onSuccess = { it },
+                onFailure = { it.localizedMessage ?: "yt-dlp update failed" },
+            )
+            onFinished(message)
+        }
+    }
+
+    fun clearYtDlpUpdateStatus() {
+        ytDlpManager.clearUpdateStatus()
+    }
 
     // Video & Engine
     fun setHardwareAccelMode(mode: HardwareAccelMode) = launch { preferencesRepository.setHardwareAccelMode(mode) }
@@ -99,6 +147,7 @@ class SettingsViewModel(
         fun factory(
             preferencesRepository: PreferencesRepository,
             mediaRepository: MediaRepository,
+            ytDlpManager: YtDlpManager,
             clearThumbnailCacheAction: suspend () -> Unit,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -106,6 +155,7 @@ class SettingsViewModel(
                 return SettingsViewModel(
                     preferencesRepository = preferencesRepository,
                     mediaRepository = mediaRepository,
+                    ytDlpManager = ytDlpManager,
                     clearThumbnailCacheAction = clearThumbnailCacheAction,
                 ) as T
             }

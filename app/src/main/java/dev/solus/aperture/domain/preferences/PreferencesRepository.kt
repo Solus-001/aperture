@@ -1,7 +1,9 @@
 package dev.solus.aperture.domain.preferences
 
 import android.content.Context
+import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -19,6 +21,8 @@ import dev.solus.aperture.domain.model.MediaFormatUtils
 import dev.solus.aperture.domain.model.SortOrder
 import dev.solus.aperture.domain.model.ThemeId
 import dev.solus.aperture.domain.model.VideoViewMode
+import dev.solus.aperture.domain.model.YtDlpQualityPreset
+import dev.solus.aperture.domain.model.YtDlpUpdateChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -27,6 +31,9 @@ import java.io.IOException
 
 private val Context.apertureDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "aperture_preferences",
+    corruptionHandler = ReplaceFileCorruptionHandler(
+        produceNewData = { emptyPreferences() },
+    ),
 )
 
 class PreferencesRepository(
@@ -38,6 +45,7 @@ class PreferencesRepository(
         val THEME_ID = stringPreferencesKey("theme_id")
         val DARK_MODE_OPTION = stringPreferencesKey("dark_mode_option")
         val AMOLED_BLACK = booleanPreferencesKey("amoled_black")
+        val TACTILE_CLAY_ENABLED = booleanPreferencesKey("tactile_clay_enabled")
         val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
 
@@ -71,6 +79,11 @@ class PreferencesRepository(
         val PREFERRED_AUDIO_LANG = stringPreferencesKey("preferred_audio_lang")
         val AUTO_LOAD_EXTERNAL_SUBS = booleanPreferencesKey("auto_load_external_subs")
 
+        val YT_DLP_PREFERRED_QUALITY = stringPreferencesKey("yt_dlp_preferred_quality")
+        val YT_DLP_AUDIO_FORMAT = stringPreferencesKey("yt_dlp_audio_format")
+        val YT_DLP_UPDATE_CHANNEL = stringPreferencesKey("yt_dlp_update_channel")
+        val YT_DLP_AUTO_RESOLVE_STREAMS = booleanPreferencesKey("yt_dlp_auto_resolve_streams")
+
         val SAVE_HISTORY_ENABLED = booleanPreferencesKey("save_history_enabled")
         val RESUME_PLAYBACK_ENABLED = booleanPreferencesKey("resume_playback_enabled")
         val VIDEO_VIEW_MODE = stringPreferencesKey("video_view_mode")
@@ -79,7 +92,7 @@ class PreferencesRepository(
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
         .catch { exception ->
-            if (exception is IOException) {
+            if (exception is IOException || exception is CorruptionException) {
                 emit(emptyPreferences())
             } else {
                 throw exception
@@ -93,6 +106,7 @@ class PreferencesRepository(
     suspend fun setThemeId(themeId: ThemeId) = edit { it[Keys.THEME_ID] = themeId.name }
     suspend fun setDarkModeOption(option: DarkModeOption) = edit { it[Keys.DARK_MODE_OPTION] = option.name }
     suspend fun setAmoledBlack(enabled: Boolean) = edit { it[Keys.AMOLED_BLACK] = enabled }
+    suspend fun setTactileClayEnabled(enabled: Boolean) = edit { it[Keys.TACTILE_CLAY_ENABLED] = enabled }
     suspend fun setReduceMotion(enabled: Boolean) = edit { it[Keys.REDUCE_MOTION] = enabled }
     suspend fun setHapticsEnabled(enabled: Boolean) = edit { it[Keys.HAPTICS_ENABLED] = enabled }
 
@@ -147,6 +161,19 @@ class PreferencesRepository(
     suspend fun setPreferredAudioLang(lang: String) = edit { it[Keys.PREFERRED_AUDIO_LANG] = lang.trim() }
     suspend fun setAutoLoadExternalSubs(enabled: Boolean) = edit { it[Keys.AUTO_LOAD_EXTERNAL_SUBS] = enabled }
 
+    // yt-dlp Web Media & Downloads
+    suspend fun setYtDlpPreferredQuality(preset: YtDlpQualityPreset) =
+        edit { it[Keys.YT_DLP_PREFERRED_QUALITY] = preset.name }
+    suspend fun setYtDlpAudioFormat(format: String) {
+        val clean = format.trim().lowercase()
+        val safe = if (clean in UserPreferences.SUPPORTED_YT_DLP_AUDIO_FORMATS) clean else "m4a"
+        edit { it[Keys.YT_DLP_AUDIO_FORMAT] = safe }
+    }
+    suspend fun setYtDlpUpdateChannel(channel: YtDlpUpdateChannel) =
+        edit { it[Keys.YT_DLP_UPDATE_CHANNEL] = channel.name }
+    suspend fun setYtDlpAutoResolveStreams(enabled: Boolean) =
+        edit { it[Keys.YT_DLP_AUTO_RESOLVE_STREAMS] = enabled }
+
     // Library & History
     suspend fun setSaveHistoryEnabled(enabled: Boolean) = edit { it[Keys.SAVE_HISTORY_ENABLED] = enabled }
     suspend fun setResumePlaybackEnabled(enabled: Boolean) = edit { it[Keys.RESUME_PLAYBACK_ENABLED] = enabled }
@@ -163,10 +190,17 @@ class PreferencesRepository(
 
     private fun mapPreferences(prefs: Preferences): UserPreferences {
         val defaults = UserPreferences()
+        val rawAudioFmt = prefs[Keys.YT_DLP_AUDIO_FORMAT]?.trim()?.lowercase()
+        val safeAudioFmt = if (rawAudioFmt in UserPreferences.SUPPORTED_YT_DLP_AUDIO_FORMATS) {
+            rawAudioFmt!!
+        } else {
+            defaults.ytDlpAudioFormat
+        }
         return UserPreferences(
             themeId = ThemeId.fromName(prefs[Keys.THEME_ID]),
             darkModeOption = DarkModeOption.fromName(prefs[Keys.DARK_MODE_OPTION]),
             amoledBlack = prefs[Keys.AMOLED_BLACK] ?: defaults.amoledBlack,
+            tactileClayEnabled = prefs[Keys.TACTILE_CLAY_ENABLED] ?: defaults.tactileClayEnabled,
             reduceMotion = prefs[Keys.REDUCE_MOTION] ?: defaults.reduceMotion,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: defaults.hapticsEnabled,
 
@@ -201,6 +235,11 @@ class PreferencesRepository(
             preferredSubtitleLang = prefs[Keys.PREFERRED_SUBTITLE_LANG] ?: defaults.preferredSubtitleLang,
             preferredAudioLang = prefs[Keys.PREFERRED_AUDIO_LANG] ?: defaults.preferredAudioLang,
             autoLoadExternalSubs = prefs[Keys.AUTO_LOAD_EXTERNAL_SUBS] ?: defaults.autoLoadExternalSubs,
+
+            ytDlpPreferredQuality = YtDlpQualityPreset.fromName(prefs[Keys.YT_DLP_PREFERRED_QUALITY]),
+            ytDlpAudioFormat = safeAudioFmt,
+            ytDlpUpdateChannel = YtDlpUpdateChannel.fromName(prefs[Keys.YT_DLP_UPDATE_CHANNEL]),
+            ytDlpAutoResolveStreams = prefs[Keys.YT_DLP_AUTO_RESOLVE_STREAMS] ?: defaults.ytDlpAutoResolveStreams,
 
             saveHistoryEnabled = prefs[Keys.SAVE_HISTORY_ENABLED] ?: defaults.saveHistoryEnabled,
             resumePlaybackEnabled = prefs[Keys.RESUME_PLAYBACK_ENABLED] ?: defaults.resumePlaybackEnabled,

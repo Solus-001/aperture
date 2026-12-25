@@ -7,12 +7,15 @@ import dev.solus.aperture.domain.model.HardwareAccelMode
 import dev.solus.aperture.domain.model.SortOrder
 import dev.solus.aperture.domain.model.ThemeId
 import dev.solus.aperture.domain.model.VideoViewMode
+import dev.solus.aperture.domain.model.YtDlpQualityPreset
+import dev.solus.aperture.domain.model.YtDlpUpdateChannel
 
 data class UserPreferences(
     // Appearance & Theme
     val themeId: ThemeId = ThemeId.MATERIAL_YOU,
     val darkModeOption: DarkModeOption = DarkModeOption.SYSTEM,
     val amoledBlack: Boolean = false,
+    val tactileClayEnabled: Boolean = true,
     val reduceMotion: Boolean = false,
     val hapticsEnabled: Boolean = true,
 
@@ -50,6 +53,12 @@ data class UserPreferences(
     val preferredAudioLang: String = "",
     val autoLoadExternalSubs: Boolean = true,
 
+    // yt-dlp Web Media & Downloads
+    val ytDlpPreferredQuality: YtDlpQualityPreset = YtDlpQualityPreset.FHD_1080,
+    val ytDlpAudioFormat: String = "m4a",
+    val ytDlpUpdateChannel: YtDlpUpdateChannel = YtDlpUpdateChannel.STABLE,
+    val ytDlpAutoResolveStreams: Boolean = true,
+
     // Library & History
     val saveHistoryEnabled: Boolean = true,
     val resumePlaybackEnabled: Boolean = true,
@@ -62,5 +71,6 @@ data class UserPreferences(
     companion object {
         const val EQ_BAND_COUNT = 10
         val DEFAULT_EQ_BANDS: List<Float> = List(EQ_BAND_COUNT) { 0f }
+        val SUPPORTED_YT_DLP_AUDIO_FORMATS: List<String> = listOf("m4a", "mp3", "opus")
     }
 }

@@ -3,7 +3,6 @@ package dev.solus.aperture.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,20 +22,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayCircleOutline
@@ -46,11 +51,12 @@ import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Swipe
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -86,15 +92,21 @@ import dev.solus.aperture.domain.model.DeinterlaceMode
 import dev.solus.aperture.domain.model.HardwareAccelMode
 import dev.solus.aperture.domain.model.MediaFormatUtils
 import dev.solus.aperture.domain.model.ThemeId
+import dev.solus.aperture.domain.model.YtDlpInitState
+import dev.solus.aperture.domain.model.YtDlpQualityPreset
+import dev.solus.aperture.domain.model.YtDlpUpdateChannel
+import dev.solus.aperture.domain.preferences.UserPreferences
 import dev.solus.aperture.theme.ApertureCornerShapes
 import dev.solus.aperture.theme.TabularMonoStyle
+import dev.solus.aperture.theme.TactileClayButton
+import dev.solus.aperture.theme.TactileClayCard
+import dev.solus.aperture.theme.TactileClayChip
 import dev.solus.aperture.theme.apertureColors
-import dev.solus.aperture.theme.aperturePressScale
 import dev.solus.aperture.theme.descriptor
 import dev.solus.aperture.theme.staggeredEntrance
+import dev.solus.aperture.theme.tactileClayWell
 import dev.solus.aperture.ui.components.CodecBadge
 import dev.solus.aperture.ui.components.CodecBadgeStyle
-import dev.solus.aperture.ui.components.GlassPillButton
 import dev.solus.aperture.ui.components.SectionHeader
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -121,6 +133,7 @@ private enum class SettingsPickerDialog {
     NETWORK_CACHE,
     SUBTITLE_LANG,
     AUDIO_LANG,
+    YTDLP_QUALITY,
 }
 
 private enum class ConfirmActionDialog {
@@ -139,6 +152,11 @@ fun SettingsScreen(
     bottomContentPadding: Dp = 112.dp,
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val ytDlpVersion by viewModel.ytDlpVersion.collectAsStateWithLifecycle()
+    val ytDlpInitState by viewModel.ytDlpInitState.collectAsStateWithLifecycle()
+    val ytDlpUpdateStatus by viewModel.ytDlpUpdateStatus.collectAsStateWithLifecycle()
+    val isUpdatingYtDlp by viewModel.isUpdatingYtDlp.collectAsStateWithLifecycle()
+
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
     val snackbarHostState = remember { SnackbarHostState() }
@@ -175,7 +193,7 @@ fun SettingsScreen(
                         color = scheme.onSurface,
                     )
                     Text(
-                        text = "Appearance, LibVLC engine, gestures, equalizer & subtitles",
+                        text = "Appearance, yt-dlp, LibVLC engine, gestures, equalizer & subtitles",
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                     )
@@ -190,7 +208,6 @@ fun SettingsScreen(
                 ) {
                     SectionHeader(title = "Appearance", icon = Icons.Rounded.Palette)
                     SettingsGroupCard {
-                        // Live Theme Summary Card tapping into Theme Studio
                         ThemeStudioEntryRow(
                             themeName = activeThemeDesc.displayName,
                             themeSubtitle = if (prefs.themeId == ThemeId.MATERIAL_YOU) {
@@ -199,6 +216,7 @@ fun SettingsScreen(
                                 activeThemeDesc.subtitle
                             },
                             amoledBlack = prefs.amoledBlack,
+                            tactileClay = prefs.tactileClayEnabled,
                             swatches = listOf(
                                 activeThemeDesc.previewBackground,
                                 activeThemeDesc.previewPrimary,
@@ -206,6 +224,14 @@ fun SettingsScreen(
                                 activeThemeDesc.previewTertiary,
                             ),
                             onClick = onOpenThemeStudio,
+                        )
+                        SettingsDivider()
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.Layers,
+                            title = "Tactile Clay Extrusion",
+                            subtitle = "Sculpted 3D extruded surfaces, press depression & recessed wells",
+                            checked = prefs.tactileClayEnabled,
+                            onCheckedChange = viewModel::setTactileClayEnabled,
                         )
                         SettingsDivider()
                         SettingsSwitchRow(
@@ -227,10 +253,214 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. VIDEO & ENGINE
-            item(key = "section_video_engine") {
+            // 2. YT-DLP WEB ENGINE
+            item(key = "section_ytdlp") {
                 Column(
                     modifier = Modifier.staggeredEntrance(2),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SectionHeader(title = "yt-dlp Engine", icon = Icons.Rounded.CloudDownload)
+                    SettingsGroupCard {
+                        // Status / Version Header Row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button) { viewModel.refreshYtDlpVersion() }
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = scheme.primary,
+                                modifier = Modifier.size(21.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "yt-dlp + FFmpeg Runtime",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = scheme.onSurface,
+                                )
+                                Text(
+                                    text = when (ytDlpInitState) {
+                                        YtDlpInitState.INITIALIZING -> "Extracting embedded Python & yt-dlp…"
+                                        YtDlpInitState.ERROR -> "Initialization failed — tap to retry"
+                                        YtDlpInitState.READY -> "Ready • 1,000+ web media extractors"
+                                        YtDlpInitState.IDLE -> "Lazy runtime (initializes on first use)"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            }
+                            CodecBadge(
+                                label = ytDlpVersion?.takeIf { it.isNotBlank() } ?: "READY",
+                                style = CodecBadgeStyle.ACCENT,
+                            )
+                        }
+
+                        SettingsDivider()
+
+                        SettingsSwitchRow(
+                            icon = Icons.Rounded.PlayCircleOutline,
+                            title = "Auto-Resolve Web URLs",
+                            subtitle = "Automatically resolve YouTube, Vimeo, Twitch & Reddit links when streaming",
+                            checked = prefs.ytDlpAutoResolveStreams,
+                            onCheckedChange = viewModel::setYtDlpAutoResolveStreams,
+                        )
+
+                        SettingsDivider()
+
+                        SettingsValueRow(
+                            icon = Icons.Rounded.HighQuality,
+                            title = "Preferred Stream & Download Quality",
+                            subtitle = "Default resolution cap for yt-dlp playback and offline saves",
+                            valueBadge = prefs.ytDlpPreferredQuality.label,
+                            onClick = { activePicker = SettingsPickerDialog.YTDLP_QUALITY },
+                        )
+
+                        SettingsDivider()
+
+                        // Audio Download Format Selector
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MusicNote,
+                                    contentDescription = null,
+                                    tint = scheme.primary,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Audio Download Format",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = scheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "Format extracted via FFmpeg for Audio Only downloads",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .tactileClayWell(shape = ApertureCornerShapes.Pill)
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                UserPreferences.SUPPORTED_YT_DLP_AUDIO_FORMATS.forEach { fmt ->
+                                    TactileClayChip(
+                                        label = fmt.uppercase(Locale.US),
+                                        selected = prefs.ytDlpAudioFormat.equals(fmt, ignoreCase = true),
+                                        onClick = { viewModel.setYtDlpAudioFormat(fmt) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+
+                        SettingsDivider()
+
+                        // Update Channel & Update Now Button
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = scheme.primary,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "yt-dlp Update Channel",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = scheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "Keep site extractors up to date without an app reinstall",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .tactileClayWell(shape = ApertureCornerShapes.Pill)
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                YtDlpUpdateChannel.entries.forEach { channel ->
+                                    TactileClayChip(
+                                        label = channel.label,
+                                        selected = prefs.ytDlpUpdateChannel == channel,
+                                        onClick = { viewModel.setYtDlpUpdateChannel(channel) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                TactileClayButton(
+                                    onClick = {
+                                        viewModel.updateYtDlpNow { msg ->
+                                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                                        }
+                                    },
+                                    text = if (isUpdatingYtDlp) "Updating yt-dlp…" else "Update yt-dlp Now",
+                                    icon = Icons.Rounded.SystemUpdate,
+                                    enabled = !isUpdatingYtDlp,
+                                    extrusionDepth = 3.5.dp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (isUpdatingYtDlp) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        strokeWidth = 2.5.dp,
+                                        color = scheme.primary,
+                                    )
+                                }
+                            }
+
+                            if (!ytDlpUpdateStatus.isNullOrBlank()) {
+                                Text(
+                                    text = ytDlpUpdateStatus.orEmpty(),
+                                    style = TabularMonoStyle,
+                                    color = scheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. VIDEO & ENGINE
+            item(key = "section_video_engine") {
+                Column(
+                    modifier = Modifier.staggeredEntrance(3),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SectionHeader(title = "Video & LibVLC Engine", icon = Icons.Rounded.Memory)
@@ -294,10 +524,10 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. GESTURES & CONTROLS
+            // 4. GESTURES & CONTROLS
             item(key = "section_gestures") {
                 Column(
-                    modifier = Modifier.staggeredEntrance(3),
+                    modifier = Modifier.staggeredEntrance(4),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SectionHeader(title = "Gestures & Controls", icon = Icons.Rounded.TouchApp)
@@ -355,13 +585,19 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .tactileClayWell(shape = ApertureCornerShapes.Pill)
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 DoubleTapOptions.forEach { sec ->
-                                    GlassPillButton(
-                                        onClick = { viewModel.setDoubleTapSeekSeconds(sec) },
-                                        text = "${sec}s",
+                                    TactileClayChip(
+                                        label = "${sec}s",
                                         selected = prefs.doubleTapSeekSeconds == sec,
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                        onClick = { viewModel.setDoubleTapSeekSeconds(sec) },
+                                        modifier = Modifier.weight(1f),
                                     )
                                 }
                             }
@@ -378,15 +614,14 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. AUDIO & EQUALIZER
+            // 5. AUDIO & EQUALIZER
             item(key = "section_audio") {
                 Column(
-                    modifier = Modifier.staggeredEntrance(4),
+                    modifier = Modifier.staggeredEntrance(5),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SectionHeader(title = "Audio & Equalizer", icon = Icons.Rounded.GraphicEq)
                     SettingsGroupCard {
-                        // Shortcut into full EqualizerScreen
                         SettingsNavigationRow(
                             icon = Icons.Rounded.Equalizer,
                             title = "10-Band Audio Equalizer",
@@ -427,10 +662,10 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. SUBTITLES
+            // 6. SUBTITLES
             item(key = "section_subtitles") {
                 Column(
-                    modifier = Modifier.staggeredEntrance(5),
+                    modifier = Modifier.staggeredEntrance(6),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SectionHeader(title = "Subtitles & Tracks", icon = Icons.Rounded.Subtitles)
@@ -440,8 +675,10 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp)
-                                .clip(ApertureCornerShapes.Thumbnail)
-                                .background(Color(0xFF14161D))
+                                .tactileClayWell(
+                                    shape = ApertureCornerShapes.Thumbnail,
+                                    wellColor = Color(0xFF14161D),
+                                )
                                 .padding(horizontal = 16.dp, vertical = 18.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -608,10 +845,10 @@ fun SettingsScreen(
                 }
             }
 
-            // 6. LIBRARY & HISTORY
+            // 7. LIBRARY & HISTORY
             item(key = "section_library") {
                 Column(
-                    modifier = Modifier.staggeredEntrance(6),
+                    modifier = Modifier.staggeredEntrance(7),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SectionHeader(title = "Library & History", icon = Icons.Rounded.History)
@@ -668,6 +905,27 @@ fun SettingsScreen(
 
     // Picker Dialogs
     when (activePicker) {
+        SettingsPickerDialog.YTDLP_QUALITY -> {
+            SingleChoiceDialog(
+                title = "Preferred yt-dlp Quality",
+                options = YtDlpQualityPreset.entries,
+                selected = prefs.ytDlpPreferredQuality,
+                labelOf = { it.label },
+                subtitleOf = { preset ->
+                    when {
+                        preset.isAudioOnly -> "Extract best audio stream directly"
+                        preset.maxHeight == null -> "Highest available resolution & bitrate"
+                        else -> "Up to ${preset.maxHeight}p video + best audio"
+                    }
+                },
+                onSelect = {
+                    viewModel.setYtDlpPreferredQuality(it)
+                    activePicker = null
+                },
+                onDismiss = { activePicker = null },
+            )
+        }
+
         SettingsPickerDialog.HARDWARE_ACCEL -> {
             SingleChoiceDialog(
                 title = "Hardware Acceleration",
@@ -827,7 +1085,7 @@ fun SettingsScreen(
             AlertDialog(
                 onDismissRequest = { activeConfirm = null },
                 title = { Text("Reset All Settings?") },
-                text = { Text("Reset theme, engine, gesture, equalizer, and subtitle preferences back to factory defaults?") },
+                text = { Text("Reset theme, yt-dlp, engine, gesture, equalizer, and subtitle preferences back to factory defaults?") },
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -854,14 +1112,9 @@ fun SettingsScreen(
 private fun SettingsGroupCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val extended = MaterialTheme.apertureColors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card),
+    TactileClayCard(
+        modifier = Modifier.fillMaxWidth(),
+        extrusionDepth = 4.dp,
         content = content,
     )
 }
@@ -879,23 +1132,17 @@ private fun ThemeStudioEntryRow(
     themeName: String,
     themeSubtitle: String,
     amoledBlack: Boolean,
+    tactileClay: Boolean,
     swatches: List<Color>,
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
-    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.985f)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -929,6 +1176,9 @@ private fun ThemeStudioEntryRow(
                     color = scheme.onSurface,
                 )
                 CodecBadge(label = themeName, style = CodecBadgeStyle.ACCENT)
+                if (tactileClay) {
+                    CodecBadge(label = "CLAY", style = CodecBadgeStyle.STANDARD)
+                }
                 if (amoledBlack) {
                     CodecBadge(label = "OLED", style = CodecBadgeStyle.STANDARD)
                 }
@@ -1204,11 +1454,10 @@ private fun LanguageInputDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     quickCodes.take(3).forEach { (label, code) ->
-                        GlassPillButton(
-                            onClick = { value = code },
-                            text = label,
+                        TactileClayChip(
+                            label = label,
                             selected = value.equals(code, ignoreCase = true),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                            onClick = { value = code },
                         )
                     }
                 }
@@ -1217,11 +1466,10 @@ private fun LanguageInputDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     quickCodes.drop(3).forEach { (label, code) ->
-                        GlassPillButton(
-                            onClick = { value = code },
-                            text = label,
+                        TactileClayChip(
+                            label = label,
                             selected = value.equals(code, ignoreCase = true),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                            onClick = { value = code },
                         )
                     }
                 }

@@ -6,10 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +16,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,15 +34,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
@@ -52,20 +58,23 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,7 +86,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
@@ -91,31 +100,44 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import dev.solus.aperture.domain.model.MediaFormatUtils
 import dev.solus.aperture.domain.model.MediaItem
 import dev.solus.aperture.domain.model.MediaType
 import dev.solus.aperture.domain.model.NetworkProtocol
 import dev.solus.aperture.domain.model.NetworkShare
 import dev.solus.aperture.domain.model.StreamEntry
+import dev.solus.aperture.domain.model.YtDlpDownloadStatus
+import dev.solus.aperture.domain.model.YtDlpDownloadTask
+import dev.solus.aperture.domain.model.YtDlpFormatOption
+import dev.solus.aperture.domain.model.YtDlpMediaInfo
+import dev.solus.aperture.domain.model.YtDlpQualityPreset
 import dev.solus.aperture.player.engine.DiscoveredItem
 import dev.solus.aperture.player.engine.DiscovererState
 import dev.solus.aperture.theme.ApertureCornerShapes
 import dev.solus.aperture.theme.TabularMonoStyle
+import dev.solus.aperture.theme.TactileClayButton
+import dev.solus.aperture.theme.TactileClayCard
+import dev.solus.aperture.theme.TactileClayChip
+import dev.solus.aperture.theme.TactileClayIconButton
 import dev.solus.aperture.theme.apertureColors
-import dev.solus.aperture.theme.aperturePressScale
 import dev.solus.aperture.theme.staggeredEntrance
+import dev.solus.aperture.theme.tactileClayWell
 import dev.solus.aperture.ui.components.CodecBadge
 import dev.solus.aperture.ui.components.CodecBadgeStyle
+import dev.solus.aperture.ui.components.DurationBadge
 import dev.solus.aperture.ui.components.GlassIconButton
 import dev.solus.aperture.ui.components.GlassPillButton
 import dev.solus.aperture.ui.components.SectionHeader
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BrowseScreen(
     viewModel: BrowseViewModel,
     onPlayStreamUrl: (url: String, title: String?) -> Unit,
+    onPlayYtDlpStream: (info: YtDlpMediaInfo, option: YtDlpFormatOption, audioOnly: Boolean) -> Unit,
     onPlayMediaItem: (item: MediaItem, queue: List<MediaItem>) -> Unit,
     modifier: Modifier = Modifier,
     bottomContentPadding: Dp = 112.dp,
@@ -132,19 +154,22 @@ fun BrowseScreen(
     var editingShare by remember { mutableStateOf<NetworkShare?>(null) }
     var deleteShareTarget by remember { mutableStateOf<NetworkShare?>(null) }
 
-    // Surface discoverer errors cleanly
     LaunchedEffect(state.discoverer.errorMessage) {
         val err = state.discoverer.errorMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(err)
         viewModel.clearDiscovererError()
     }
 
-    // Intercept system back while drilling inside a remote LAN/SMB directory
+    LaunchedEffect(state.ytDlp.errorMessage) {
+        val err = state.ytDlp.errorMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(err)
+        viewModel.clearYtDlpError()
+    }
+
     BackHandler(enabled = state.discoverer.currentBrowsePath != null) {
         viewModel.navigateUpDirectory()
     }
 
-    // SAF folder picker
     val openFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->
@@ -162,7 +187,6 @@ fun BrowseScreen(
         }
     }
 
-    // SAF single file picker (*/*)
     val openFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -182,7 +206,19 @@ fun BrowseScreen(
     fun launchStreamFromInput() {
         val url = viewModel.validateAndPrepareStreamUrl() ?: return
         keyboardController?.hide()
-        onPlayStreamUrl(url, null)
+        viewModel.resolveDirectStreamForPlayback(
+            rawUrl = url,
+            onResolved = { resolved ->
+                onPlayYtDlpStream(
+                    resolved.info,
+                    resolved.selectedFormat,
+                    resolved.selectedFormat.isAudioOnly,
+                )
+            },
+            onFallbackDirectUrl = { directUrl ->
+                onPlayStreamUrl(directUrl, null)
+            },
+        )
     }
 
     Box(
@@ -191,7 +227,6 @@ fun BrowseScreen(
             .background(scheme.background),
     ) {
         if (state.discoverer.currentBrowsePath != null) {
-            // Remote LAN / SMB / FTP / UPnP Directory Drill-Down View
             RemoteDirectoryBrowserView(
                 discovererState = state.discoverer,
                 onNavigateUp = { viewModel.navigateUpDirectory() },
@@ -230,170 +265,289 @@ fun BrowseScreen(
                             color = scheme.onSurface,
                         )
                         Text(
-                            text = "Network streams, LAN shares, local folders, favorites & history",
+                            text = "yt-dlp web videos, direct streams, LAN shares, local SAF & history",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                         )
                     }
                 }
 
-                // 1. OPEN NETWORK STREAM HERO CARD
+                // 1. OPEN NETWORK STREAM & YT-DLP HERO CARD
                 item(key = "network_stream_hero") {
-                    Column(
+                    TactileClayCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .staggeredEntrance(1)
-                            .clip(ApertureCornerShapes.Card)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        scheme.primaryContainer.copy(alpha = 0.30f),
-                                        scheme.surfaceContainer,
-                                    ),
-                                ),
-                            )
-                            .border(1.dp, scheme.primary.copy(alpha = 0.36f), ApertureCornerShapes.Card)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            .staggeredEntrance(1),
+                        containerColor = scheme.surfaceContainerHigh,
+                        borderColor = scheme.primary.copy(alpha = 0.34f),
+                        extrusionDepth = 5.dp,
+                        contentPadding = PaddingValues(16.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(ApertureCornerShapes.Thumbnail)
-                                    .background(scheme.primary.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center,
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.LiveTv,
-                                    contentDescription = null,
-                                    tint = scheme.primary,
-                                    modifier = Modifier.size(21.dp),
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Open Network Stream",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = scheme.onSurface,
-                                )
-                                Text(
-                                    text = "HTTP, HLS, DASH, RTSP, RTMP, MMS, UDP, SMB, FTP, SFTP",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = state.streamUrlInput,
-                            onValueChange = viewModel::updateStreamInput,
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = {
-                                Text(
-                                    text = "https://example.com/stream.m3u8 or rtsp://…",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            singleLine = true,
-                            isError = state.streamUrlError != null,
-                            supportingText = state.streamUrlError?.let { err ->
-                                { Text(err) }
-                            },
-                            trailingIcon = if (state.streamUrlInput.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { viewModel.updateStreamInput("") }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Clear URL")
-                                    }
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(ApertureCornerShapes.Thumbnail)
+                                        .background(scheme.primary.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = if (state.isYtDlpDetected) Icons.Rounded.AutoAwesome else Icons.Rounded.LiveTv,
+                                        contentDescription = null,
+                                        tint = scheme.primary,
+                                        modifier = Modifier.size(21.dp),
+                                    )
                                 }
-                            } else {
-                                null
-                            },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Go,
-                            ),
-                            keyboardActions = KeyboardActions(onGo = { launchStreamFromInput() }),
-                            shape = ApertureCornerShapes.Thumbnail,
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Button(
-                                onClick = { launchStreamFromInput() },
-                                enabled = state.streamUrlInput.isNotBlank(),
-                                shape = ApertureCornerShapes.Pill,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Play Stream")
-                            }
-                        }
-
-                        // Sample Public Test Streams Quick Chips
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Quick Test Streams",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSurfaceVariant,
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                SamplePublicStreams.forEach { sample ->
-                                    GlassPillButton(
-                                        onClick = {
-                                            viewModel.updateStreamInput(sample.url)
-                                            onPlayStreamUrl(sample.url, sample.title)
-                                        },
-                                        icon = Icons.Rounded.PlayArrow,
-                                        text = "${sample.title} (${sample.badge})",
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "Stream & yt-dlp Resolver",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = scheme.onSurface,
+                                        )
+                                        CodecBadge(
+                                            label = if (state.isYtDlpDetected) "YT-DLP LINK" else "VLC + YT-DLP",
+                                            style = CodecBadgeStyle.ACCENT,
+                                        )
+                                    }
+                                    Text(
+                                        text = "YouTube, Vimeo, Twitch, Reddit, HLS, DASH, RTSP, SMB, FTP",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
-                        }
 
-                        // Recent Stream History
-                        if (state.streamHistory.isNotEmpty()) {
-                            HorizontalDivider(color = extended.cardBorder)
-                            Row(
+                            OutlinedTextField(
+                                value = state.streamUrlInput,
+                                onValueChange = viewModel::updateStreamInput,
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "Recent Streams",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = scheme.onSurfaceVariant,
-                                )
-                                TextButton(onClick = viewModel::clearStreamHistory) {
-                                    Text("Clear", style = MaterialTheme.typography.labelMedium)
+                                placeholder = {
+                                    Text(
+                                        text = "Paste YouTube, web link, or https://…/stream.m3u8",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                singleLine = true,
+                                isError = state.streamUrlError != null,
+                                supportingText = state.streamUrlError?.let { err -> { Text(err) } },
+                                trailingIcon = if (state.streamUrlInput.isNotEmpty()) {
+                                    {
+                                        IconButton(onClick = { viewModel.updateStreamInput("") }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Clear URL")
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Go,
+                                ),
+                                keyboardActions = KeyboardActions(onGo = { launchStreamFromInput() }),
+                                shape = ApertureCornerShapes.Thumbnail,
+                            )
+
+                            // Smart Detection Banner when a yt-dlp link is recognized
+                            AnimatedVisibility(visible = state.isYtDlpDetected) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .tactileClayWell(shape = ApertureCornerShapes.Thumbnail)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = scheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = "Web media link detected — pick resolution, stream in LibVLC, or download offline.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurface,
+                                    )
                                 }
                             }
 
+                            // Primary Actions: Stream + Resolve / Quality Picker (yt-dlp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TactileClayButton(
+                                    onClick = { launchStreamFromInput() },
+                                    icon = Icons.Rounded.PlayArrow,
+                                    text = if (state.ytDlp.isResolving) "Resolving…" else "Stream",
+                                    enabled = state.streamUrlInput.isNotBlank() && !state.ytDlp.isResolving,
+                                    extrusionDepth = 3.5.dp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TactileClayButton(
+                                    onClick = {
+                                        keyboardController?.hide()
+                                        viewModel.resolveWithYtDlp()
+                                    },
+                                    icon = Icons.Rounded.HighQuality,
+                                    text = "Quality / DL",
+                                    containerColor = if (state.isYtDlpDetected) {
+                                        scheme.secondary
+                                    } else {
+                                        scheme.surfaceContainer
+                                    },
+                                    contentColor = if (state.isYtDlpDetected) {
+                                        scheme.onSecondary
+                                    } else {
+                                        scheme.onSurface
+                                    },
+                                    enabled = state.streamUrlInput.isNotBlank() && !state.ytDlp.isResolving,
+                                    extrusionDepth = 3.5.dp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+
+                            AnimatedVisibility(visible = state.ytDlp.isResolving) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .tactileClayWell(shape = ApertureCornerShapes.Thumbnail)
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = scheme.primary,
+                                    )
+                                    Text(
+                                        text = "Extracting formats & streams via yt-dlp…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
+                            // Sample Public Test Streams Quick Chips
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                state.streamHistory.take(6).forEach { entry ->
-                                    StreamHistoryRow(
-                                        entry = entry,
-                                        onPlay = { onPlayStreamUrl(entry.url, entry.title) },
-                                        onTogglePin = { viewModel.toggleStreamPin(entry.id) },
-                                        onDelete = { viewModel.deleteStreamEntry(entry.id) },
+                                Text(
+                                    text = "Quick Test Streams",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    SamplePublicStreams.forEach { sample ->
+                                        GlassPillButton(
+                                            onClick = {
+                                                viewModel.updateStreamInput(sample.url)
+                                                onPlayStreamUrl(sample.url, sample.title)
+                                            },
+                                            icon = Icons.Rounded.PlayArrow,
+                                            text = "${sample.title} (${sample.badge})",
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Recent Stream History
+                            if (state.streamHistory.isNotEmpty()) {
+                                HorizontalDivider(color = extended.cardBorder)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Recent Streams",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = scheme.onSurfaceVariant,
+                                    )
+                                    TextButton(onClick = viewModel::clearStreamHistory) {
+                                        Text("Clear", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    state.streamHistory.take(6).forEach { entry ->
+                                        StreamHistoryRow(
+                                            entry = entry,
+                                            onPlay = {
+                                                viewModel.resolveDirectStreamForPlayback(
+                                                    rawUrl = entry.url,
+                                                    onResolved = { resolved ->
+                                                        onPlayYtDlpStream(
+                                                            resolved.info,
+                                                            resolved.selectedFormat,
+                                                            resolved.selectedFormat.isAudioOnly,
+                                                        )
+                                                    },
+                                                    onFallbackDirectUrl = { directUrl ->
+                                                        onPlayStreamUrl(directUrl, entry.title)
+                                                    },
+                                                )
+                                            },
+                                            onTogglePin = { viewModel.toggleStreamPin(entry.id) },
+                                            onDelete = { viewModel.deleteStreamEntry(entry.id) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. LIVE YT-DLP DOWNLOADS QUEUE
+                if (state.ytDlp.downloads.isNotEmpty()) {
+                    item(key = "ytdlp_downloads_queue") {
+                        Column(
+                            modifier = Modifier.staggeredEntrance(2),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            val hasTerminal = state.ytDlp.downloads.any { it.status.isTerminal }
+                            SectionHeader(
+                                title = "yt-dlp Downloads",
+                                subtitle = "Saved into Movies/Aperture & Music/Aperture",
+                                count = state.ytDlp.downloads.size,
+                                icon = Icons.Rounded.CloudDownload,
+                                trailingContent = if (hasTerminal) {
+                                    {
+                                        TextButton(onClick = viewModel::clearCompletedDownloads) {
+                                            Text("Clear Finished", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                state.ytDlp.downloads.forEach { task ->
+                                    YtDlpDownloadCard(
+                                        task = task,
+                                        onPlay = {
+                                            viewModel.resolveCompletedDownload(task) { item ->
+                                                onPlayMediaItem(item, listOf(item))
+                                            }
+                                        },
+                                        onCancel = { viewModel.cancelYtDlpDownload(task.id) },
+                                        onRemove = { viewModel.removeYtDlpDownload(task.id) },
                                     )
                                 }
                             }
@@ -401,10 +555,10 @@ fun BrowseScreen(
                     }
                 }
 
-                // 2. LAN DISCOVERY (UPnP / SMB / mDNS)
+                // 3. LAN DISCOVERY (UPnP / SMB / mDNS)
                 item(key = "lan_discovery") {
                     Column(
-                        modifier = Modifier.staggeredEntrance(2),
+                        modifier = Modifier.staggeredEntrance(3),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         SectionHeader(
@@ -445,13 +599,10 @@ fun BrowseScreen(
                         )
 
                         if (state.discoverer.lanDevices.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(ApertureCornerShapes.Card)
-                                    .background(scheme.surfaceContainer)
-                                    .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-                                    .padding(16.dp),
+                            TactileClayCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                extrusionDepth = 3.5.dp,
+                                contentPadding = PaddingValues(16.dp),
                             ) {
                                 Text(
                                     text = if (state.discoverer.isDiscovering) {
@@ -483,10 +634,10 @@ fun BrowseScreen(
                     }
                 }
 
-                // 3. SAVED NETWORK SHARES (SMB / FTP / SFTP / WebDAV / HTTP / RTSP)
+                // 4. SAVED NETWORK SHARES (SMB / FTP / SFTP / WebDAV / HTTP / RTSP)
                 item(key = "network_shares") {
                     Column(
-                        modifier = Modifier.staggeredEntrance(3),
+                        modifier = Modifier.staggeredEntrance(4),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         SectionHeader(
@@ -508,17 +659,14 @@ fun BrowseScreen(
                         )
 
                         if (state.networkShares.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(ApertureCornerShapes.Card)
-                                    .background(scheme.surfaceContainer)
-                                    .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-                                    .clickable(role = Role.Button) {
-                                        editingShare = null
-                                        showShareDialog = true
-                                    }
-                                    .padding(16.dp),
+                            TactileClayCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                extrusionDepth = 3.5.dp,
+                                onClick = {
+                                    editingShare = null
+                                    showShareDialog = true
+                                },
+                                contentPadding = PaddingValues(16.dp),
                             ) {
                                 Text(
                                     text = "No saved servers yet. Tap \"Add Server\" to bookmark SMB/NAS folders, FTP/SFTP hosts, WebDAV mounts, or RTSP cameras.",
@@ -545,10 +693,10 @@ fun BrowseScreen(
                     }
                 }
 
-                // 4. LOCAL STORAGE BROWSER (SAF)
+                // 5. LOCAL STORAGE BROWSER (SAF)
                 item(key = "local_storage") {
                     Column(
-                        modifier = Modifier.staggeredEntrance(4),
+                        modifier = Modifier.staggeredEntrance(5),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         SectionHeader(
@@ -560,89 +708,90 @@ fun BrowseScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            GlassPillButton(
+                            TactileClayButton(
                                 onClick = { openFolderLauncher.launch(null) },
                                 icon = Icons.Rounded.FolderOpen,
                                 text = "Browse Folder",
-                                selected = true,
+                                extrusionDepth = 3.5.dp,
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             )
-                            GlassPillButton(
+                            TactileClayButton(
                                 onClick = { openFileLauncher.launch(arrayOf("*/*")) },
-                                icon = Icons.Rounded.InsertDriveFile,
+                                icon = Icons.AutoMirrored.Rounded.InsertDriveFile,
                                 text = "Open Any File",
+                                containerColor = scheme.surfaceContainerHigh,
+                                contentColor = scheme.onSurface,
+                                extrusionDepth = 3.5.dp,
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             )
                         }
 
                         AnimatedVisibility(visible = state.safFolder.treeUri != null) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(ApertureCornerShapes.Card)
-                                    .background(scheme.surfaceContainer)
-                                    .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            TactileClayCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                extrusionDepth = 3.5.dp,
+                                contentPadding = PaddingValues(12.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
+                                        modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Folder,
-                                            contentDescription = null,
-                                            tint = scheme.primary,
-                                        )
-                                        Text(
-                                            text = state.safFolder.folderLabel,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = scheme.onSurface,
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Folder,
+                                                contentDescription = null,
+                                                tint = scheme.primary,
+                                            )
+                                            Text(
+                                                text = state.safFolder.folderLabel,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = scheme.onSurface,
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = viewModel::clearSafDirectory,
+                                            modifier = Modifier.size(32.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Close folder",
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                     }
-                                    IconButton(
-                                        onClick = viewModel::clearSafDirectory,
-                                        modifier = Modifier.size(32.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Close folder",
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
 
-                                if (state.safFolder.isLoading) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    if (state.safFolder.isLoading) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                            Text(
+                                                text = "Scanning folder…",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = scheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    } else if (state.safFolder.items.isEmpty()) {
                                         Text(
-                                            text = "Scanning folder…",
+                                            text = "No media files found in this folder.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = scheme.onSurfaceVariant,
                                         )
-                                    }
-                                } else if (state.safFolder.items.isEmpty()) {
-                                    Text(
-                                        text = "No media files found in this folder.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = scheme.onSurfaceVariant,
-                                    )
-                                } else {
-                                    state.safFolder.items.forEach { item ->
-                                        CompactMediaRow(
-                                            item = item,
-                                            onClick = { onPlayMediaItem(item, state.safFolder.items) },
-                                        )
+                                    } else {
+                                        state.safFolder.items.forEach { item ->
+                                            CompactMediaRow(
+                                                item = item,
+                                                onClick = { onPlayMediaItem(item, state.safFolder.items) },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -650,11 +799,11 @@ fun BrowseScreen(
                     }
                 }
 
-                // 5. FAVORITES QUICK-ACCESS
+                // 6. FAVORITES QUICK-ACCESS
                 if (state.favorites.isNotEmpty()) {
                     item(key = "favorites_section") {
                         Column(
-                            modifier = Modifier.staggeredEntrance(5),
+                            modifier = Modifier.staggeredEntrance(6),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             SectionHeader(
@@ -674,11 +823,11 @@ fun BrowseScreen(
                     }
                 }
 
-                // 6. WATCH HISTORY QUICK-ACCESS
+                // 7. WATCH HISTORY QUICK-ACCESS
                 if (state.watchHistory.isNotEmpty()) {
                     item(key = "history_section") {
                         Column(
-                            modifier = Modifier.staggeredEntrance(6),
+                            modifier = Modifier.staggeredEntrance(7),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             SectionHeader(
@@ -714,6 +863,39 @@ fun BrowseScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = bottomContentPadding),
+        )
+    }
+
+    // Sculpted yt-dlp Format & Quality Picker Modal Sheet
+    state.ytDlp.resolvedInfo?.let { info ->
+        YtDlpFormatSheet(
+            info = info,
+            defaultQuality = state.ytDlp.preferredQuality,
+            selectFormatForPreset = { preset -> viewModel.selectFormatForPreset(info, preset) },
+            onDismiss = viewModel::dismissYtDlpSheet,
+            onStreamNow = { preset ->
+                val option = viewModel.selectFormatForPreset(info, preset)
+                if (option != null) {
+                    viewModel.dismissYtDlpSheet()
+                    onPlayYtDlpStream(info, option, preset.isAudioOnly || option.isAudioOnly)
+                } else {
+                    scope.launch { snackbarHostState.showSnackbar("No playable stream found for ${preset.label}") }
+                }
+            },
+            onPlayAsAudio = {
+                val audioOption = viewModel.selectFormatForPreset(info, YtDlpQualityPreset.AUDIO_ONLY)
+                    ?: viewModel.selectFormatForPreset(info, YtDlpQualityPreset.BEST)
+                if (audioOption != null) {
+                    viewModel.dismissYtDlpSheet()
+                    onPlayYtDlpStream(info, audioOption, true)
+                } else {
+                    scope.launch { snackbarHostState.showSnackbar("No audio stream available for this link") }
+                }
+            },
+            onDownloadOffline = { preset ->
+                viewModel.enqueueYtDlpDownload(info, preset, audioOnly = preset.isAudioOnly)
+                scope.launch { snackbarHostState.showSnackbar("Queued download: ${info.title} (${preset.label})") }
+            },
         )
     }
 
@@ -755,6 +937,386 @@ fun BrowseScreen(
     }
 }
 
+/**
+ * Sculpted Tactile Clay modal sheet for picking `yt-dlp` stream/download quality (`Best`,
+ * `2160p`, `1440p`, `1080p`, `720p`, `480p`, `360p`, `Audio Only`), streaming directly in
+ * LibVLC, playing as audio, or queueing an offline FFmpeg-merged download.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun YtDlpFormatSheet(
+    info: YtDlpMediaInfo,
+    defaultQuality: YtDlpQualityPreset,
+    selectFormatForPreset: (YtDlpQualityPreset) -> YtDlpFormatOption?,
+    onDismiss: () -> Unit,
+    onStreamNow: (YtDlpQualityPreset) -> Unit,
+    onPlayAsAudio: () -> Unit,
+    onDownloadOffline: (YtDlpQualityPreset) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedQuality by rememberSaveable(info.sourceUrl) { mutableStateOf(defaultQuality) }
+    val matchedOption = remember(info, selectedQuality) { selectFormatForPreset(selectedQuality) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = scheme.surfaceContainerLow,
+        shape = ApertureCornerShapes.Sheet,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // Thumbnail + Title Header Card
+            TactileClayCard(
+                modifier = Modifier.fillMaxWidth(),
+                extrusionDepth = 4.dp,
+                contentPadding = PaddingValues(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(116.dp)
+                            .aspectRatio(16f / 9f)
+                            .clip(ApertureCornerShapes.Thumbnail)
+                            .background(scheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!info.thumbnailUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = info.thumbnailUrl,
+                                contentDescription = info.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Movie,
+                                contentDescription = null,
+                                tint = scheme.primary,
+                            )
+                        }
+                        if (info.durationMs > 0L) {
+                            DurationBadge(
+                                durationText = MediaFormatUtils.formatDuration(info.durationMs),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(4.dp),
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = info.title,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (info.uploader.isNotBlank()) {
+                            Text(
+                                text = info.uploader,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (info.extractor.isNotBlank()) {
+                                CodecBadge(label = info.extractor, style = CodecBadgeStyle.ACCENT)
+                            }
+                            if (info.formats.isNotEmpty()) {
+                                CodecBadge(label = "${info.formats.size} FORMATS", style = CodecBadgeStyle.STANDARD)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Quality Selector Chips
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Select Quality",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = scheme.onSurface,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    YtDlpQualityPreset.entries.forEach { preset ->
+                        TactileClayChip(
+                            label = preset.label,
+                            selected = selectedQuality == preset,
+                            onClick = { selectedQuality = preset },
+                        )
+                    }
+                }
+            }
+
+            // Matched Format Details Well
+            matchedOption?.let { opt ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tactileClayWell(shape = ApertureCornerShapes.Thumbnail)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = opt.label.ifBlank { selectedQuality.label },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val detail = buildString {
+                            if (opt.ext.isNotBlank()) append(opt.ext.uppercase())
+                            if (opt.fps > 0) {
+                                if (isNotEmpty()) append(" • ")
+                                append("${opt.fps}fps")
+                            }
+                            if (opt.isAdaptiveDash) {
+                                if (isNotEmpty()) append(" • ")
+                                append("DASH")
+                            }
+                            if (opt.fileSizeBytes > 0L) {
+                                if (isNotEmpty()) append(" • ")
+                                append(MediaFormatUtils.formatFileSize(opt.fileSizeBytes))
+                            }
+                        }
+                        if (detail.isNotEmpty()) {
+                            Text(
+                                text = detail,
+                                style = TabularMonoStyle,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (opt.vcodec.isNotBlank() && opt.vcodec != "none") {
+                        CodecBadge(label = opt.vcodec.substringBefore('.').take(6), style = CodecBadgeStyle.STANDARD)
+                    }
+                }
+            }
+
+            // Action Buttons: Stream Now, Play as Audio, Download Offline
+            TactileClayButton(
+                onClick = { onStreamNow(selectedQuality) },
+                icon = Icons.Rounded.PlayArrow,
+                text = if (selectedQuality.isAudioOnly) "Stream Audio Now" else "Stream Now (${selectedQuality.label})",
+                extrusionDepth = 4.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TactileClayButton(
+                    onClick = onPlayAsAudio,
+                    icon = Icons.Rounded.Headphones,
+                    text = "Play as Audio",
+                    containerColor = scheme.surfaceContainerHigh,
+                    contentColor = scheme.onSurface,
+                    extrusionDepth = 3.5.dp,
+                    modifier = Modifier.weight(1f),
+                )
+                TactileClayButton(
+                    onClick = { onDownloadOffline(selectedQuality) },
+                    icon = Icons.Rounded.Download,
+                    text = "Download Offline",
+                    containerColor = scheme.secondary,
+                    contentColor = scheme.onSecondary,
+                    extrusionDepth = 3.5.dp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun YtDlpDownloadCard(
+    task: YtDlpDownloadTask,
+    onPlay: () -> Unit,
+    onCancel: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val canPlay = task.status == YtDlpDownloadStatus.COMPLETED && !task.outputPath.isNullOrBlank()
+
+    TactileClayCard(
+        modifier = Modifier.fillMaxWidth(),
+        extrusionDepth = 4.dp,
+        borderColor = when (task.status) {
+            YtDlpDownloadStatus.COMPLETED -> scheme.primary.copy(alpha = 0.40f)
+            YtDlpDownloadStatus.FAILED -> scheme.error.copy(alpha = 0.45f)
+            else -> null
+        },
+        onClick = if (canPlay) onPlay else null,
+        contentPadding = PaddingValues(13.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(ApertureCornerShapes.Thumbnail)
+                        .background(scheme.primaryContainer.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = when (task.status) {
+                            YtDlpDownloadStatus.COMPLETED -> Icons.Rounded.CheckCircle
+                            YtDlpDownloadStatus.FAILED -> Icons.Rounded.ErrorOutline
+                            else -> if (task.isAudioOnly) Icons.Rounded.MusicNote else Icons.Rounded.CloudDownload
+                        },
+                        contentDescription = null,
+                        tint = if (task.status == YtDlpDownloadStatus.FAILED) scheme.error else scheme.primary,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = task.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        CodecBadge(
+                            label = task.status.label,
+                            style = if (task.status == YtDlpDownloadStatus.COMPLETED || task.status.isInProgress) {
+                                CodecBadgeStyle.ACCENT
+                            } else {
+                                CodecBadgeStyle.STANDARD
+                            },
+                        )
+                        CodecBadge(label = task.qualityLabel, style = CodecBadgeStyle.STANDARD)
+                        if (task.status == YtDlpDownloadStatus.DOWNLOADING && task.etaSeconds >= 0L) {
+                            Text(
+                                text = "ETA ${MediaFormatUtils.formatDuration(task.etaSeconds * 1000L)}",
+                                style = TabularMonoStyle,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                if (task.status.isInProgress) {
+                    TactileClayIconButton(
+                        onClick = onCancel,
+                        icon = Icons.Rounded.Stop,
+                        contentDescription = "Cancel download",
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                    )
+                } else {
+                    if (canPlay) {
+                        TactileClayIconButton(
+                            onClick = onPlay,
+                            icon = Icons.Rounded.PlayArrow,
+                            contentDescription = "Play downloaded file",
+                            selected = true,
+                            size = 36.dp,
+                            iconSize = 18.dp,
+                        )
+                    }
+                    IconButton(onClick = onRemove, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Remove task",
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            if (task.status.isInProgress) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val progress = (task.progressPercent / 100f).coerceIn(0f, 1f)
+                    if (task.status == YtDlpDownloadStatus.DOWNLOADING && task.progressPercent > 0f) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(ApertureCornerShapes.Pill),
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(ApertureCornerShapes.Pill),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = task.statusLine.ifBlank { task.status.label },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (task.progressPercent > 0f) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "${task.progressPercent.roundToInt()}%",
+                                style = TabularMonoStyle,
+                                color = scheme.primary,
+                            )
+                        }
+                    }
+                }
+            } else if (!task.errorMessage.isNullOrBlank()) {
+                Text(
+                    text = task.errorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else if (canPlay) {
+                Text(
+                    text = "Saved offline — tap card to play in Aperture",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.primary,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun RemoteDirectoryBrowserView(
     discovererState: DiscovererState,
@@ -766,14 +1328,12 @@ private fun RemoteDirectoryBrowserView(
     bottomContentPadding: Dp,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val extended = MaterialTheme.apertureColors
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        // Header Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -811,7 +1371,6 @@ private fun RemoteDirectoryBrowserView(
             )
         }
 
-        // Breadcrumb Trail
         if (discovererState.browseBreadcrumbs.isNotEmpty()) {
             Row(
                 modifier = Modifier
@@ -822,11 +1381,10 @@ private fun RemoteDirectoryBrowserView(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 discovererState.browseBreadcrumbs.forEachIndexed { idx, crumb ->
-                    GlassPillButton(
-                        onClick = { onJumpBreadcrumb(crumb.uri, crumb.title) },
-                        text = crumb.title,
+                    TactileClayChip(
+                        label = crumb.title,
                         selected = idx == discovererState.browseBreadcrumbs.lastIndex,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                        onClick = { onJumpBreadcrumb(crumb.uri, crumb.title) },
                     )
                     if (idx < discovererState.browseBreadcrumbs.lastIndex) {
                         Icon(
@@ -860,15 +1418,11 @@ private fun RemoteDirectoryBrowserView(
                 }
             }
         } else if (discovererState.browsedItems.isEmpty()) {
-            Box(
+            TactileClayCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp)
-                    .clip(ApertureCornerShapes.Card)
-                    .background(scheme.surfaceContainer)
-                    .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-                    .padding(20.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(24.dp),
+                contentPadding = PaddingValues(20.dp),
             ) {
                 Text(
                     text = "This remote directory is empty or requires credentials.",
@@ -911,14 +1465,11 @@ private fun StreamHistoryRow(
     onDelete: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val extended = MaterialTheme.apertureColors
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ApertureCornerShapes.Thumbnail)
-            .background(scheme.surfaceContainerHigh)
-            .border(1.dp, extended.cardBorder, ApertureCornerShapes.Thumbnail)
+            .tactileClayWell(shape = ApertureCornerShapes.Thumbnail)
             .clickable(role = Role.Button, onClick = onPlay)
             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -971,75 +1522,68 @@ private fun DiscoveredItemCard(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val extended = MaterialTheme.apertureColors
-    val interactionSource = remember { MutableInteractionSource() }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.985f)
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    TactileClayCard(
+        modifier = Modifier.fillMaxWidth(),
+        extrusionDepth = 3.5.dp,
+        onClick = onClick,
+        contentPadding = PaddingValues(12.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(ApertureCornerShapes.Thumbnail)
-                .background(scheme.primaryContainer.copy(alpha = 0.55f)),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = if (item.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Movie,
-                contentDescription = null,
-                tint = scheme.primary,
-                modifier = Modifier.size(21.dp),
-            )
-        }
-
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(ApertureCornerShapes.Thumbnail)
+                    .background(scheme.primaryContainer.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center,
             ) {
+                Icon(
+                    imageVector = if (item.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Movie,
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    CodecBadge(label = item.protocol, style = CodecBadgeStyle.STANDARD)
+                }
                 Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = scheme.onSurface,
+                    text = item.uri,
+                    style = TabularMonoStyle,
+                    color = scheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
-                CodecBadge(label = item.protocol, style = CodecBadgeStyle.STANDARD)
             }
-            Text(
-                text = item.uri,
-                style = TabularMonoStyle,
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+
+            Icon(
+                imageVector = if (item.isDirectory) {
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                } else {
+                    Icons.Rounded.PlayArrow
+                },
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
             )
         }
-
-        Icon(
-            imageVector = if (item.isDirectory) {
-                Icons.AutoMirrored.Rounded.KeyboardArrowRight
-            } else {
-                Icons.Rounded.PlayArrow
-            },
-            contentDescription = null,
-            tint = scheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
     }
 }
 
@@ -1052,88 +1596,85 @@ private fun NetworkShareCard(
     onDelete: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val extended = MaterialTheme.apertureColors
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-            .clickable(role = Role.Button, onClick = onBrowse)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    TactileClayCard(
+        modifier = Modifier.fillMaxWidth(),
+        extrusionDepth = 4.dp,
+        onClick = onBrowse,
+        contentPadding = PaddingValues(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(ApertureCornerShapes.Thumbnail)
-                    .background(scheme.secondaryContainer.copy(alpha = 0.65f)),
-                contentAlignment = Alignment.Center,
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Dns,
-                    contentDescription = null,
-                    tint = scheme.onSecondaryContainer,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(ApertureCornerShapes.Thumbnail)
+                        .background(scheme.secondaryContainer.copy(alpha = 0.65f)),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Dns,
+                        contentDescription = null,
+                        tint = scheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = share.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        CodecBadge(label = share.protocol.label, style = CodecBadgeStyle.ACCENT)
+                    }
                     Text(
-                        text = share.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = scheme.onSurface,
+                        text = buildString {
+                            append(share.host)
+                            if (share.port > 0 && share.port != share.protocol.defaultPort) {
+                                append(":${share.port}")
+                            }
+                            if (share.path.isNotBlank()) {
+                                if (!share.path.startsWith("/")) append("/")
+                                append(share.path)
+                            }
+                        },
+                        style = TabularMonoStyle,
+                        color = scheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    CodecBadge(label = share.protocol.label, style = CodecBadgeStyle.ACCENT)
                 }
-                Text(
-                    text = buildString {
-                        append(share.host)
-                        if (share.port > 0 && share.port != share.protocol.defaultPort) {
-                            append(":${share.port}")
-                        }
-                        if (share.path.isNotBlank()) {
-                            if (!share.path.startsWith("/")) append("/")
-                            append(share.path)
-                        }
-                    },
-                    style = TabularMonoStyle,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit share", modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "Delete share", modifier = Modifier.size(18.dp))
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassPillButton(
+                    onClick = onBrowse,
+                    icon = Icons.Rounded.FolderOpen,
+                    text = "Browse",
+                    selected = true,
+                )
+                GlassPillButton(
+                    onClick = onPlay,
+                    icon = Icons.Rounded.PlayArrow,
+                    text = "Play URL",
                 )
             }
-            IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.Edit, contentDescription = "Edit share", modifier = Modifier.size(18.dp))
-            }
-            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.Delete, contentDescription = "Delete share", modifier = Modifier.size(18.dp))
-            }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassPillButton(
-                onClick = onBrowse,
-                icon = Icons.Rounded.FolderOpen,
-                text = "Browse",
-                selected = true,
-            )
-            GlassPillButton(
-                onClick = onPlay,
-                icon = Icons.Rounded.PlayArrow,
-                text = "Play URL",
-            )
         }
     }
 }
@@ -1144,45 +1685,42 @@ private fun QuickMediaChipCard(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val extended = MaterialTheme.apertureColors
 
-    Column(
-        modifier = Modifier
-            .width(172.dp)
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    TactileClayCard(
+        modifier = Modifier.width(172.dp),
+        extrusionDepth = 3.5.dp,
+        onClick = onClick,
+        contentPadding = PaddingValues(12.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = if (item.mediaType == MediaType.AUDIO) Icons.Rounded.MusicNote else Icons.Rounded.Movie,
-                contentDescription = null,
-                tint = scheme.primary,
-                modifier = Modifier.size(16.dp),
-            )
-            if (item.codecHint.isNotBlank()) {
-                CodecBadge(label = item.codecHint, style = CodecBadgeStyle.STANDARD)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = if (item.mediaType == MediaType.AUDIO) Icons.Rounded.MusicNote else Icons.Rounded.Movie,
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                if (item.codecHint.isNotBlank()) {
+                    CodecBadge(label = item.codecHint, style = CodecBadgeStyle.STANDARD)
+                }
             }
-        }
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleSmall,
-            color = scheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (item.durationMs > 0L) {
             Text(
-                text = MediaFormatUtils.formatDuration(item.durationMs),
-                style = TabularMonoStyle,
-                color = scheme.onSurfaceVariant,
+                text = item.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = scheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
+            if (item.durationMs > 0L) {
+                Text(
+                    text = MediaFormatUtils.formatDuration(item.durationMs),
+                    style = TabularMonoStyle,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -1194,57 +1732,58 @@ private fun CompactMediaRow(
     onRemove: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val extended = MaterialTheme.apertureColors
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ApertureCornerShapes.Thumbnail)
-            .background(scheme.surfaceContainer)
-            .border(1.dp, extended.cardBorder, ApertureCornerShapes.Thumbnail)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    TactileClayCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ApertureCornerShapes.Thumbnail,
+        extrusionDepth = 3.dp,
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Icon(
-            imageVector = if (item.mediaType == MediaType.AUDIO) Icons.Rounded.MusicNote else Icons.Rounded.Movie,
-            contentDescription = null,
-            tint = scheme.primary,
-            modifier = Modifier.size(20.dp),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = scheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = if (item.mediaType == MediaType.AUDIO) Icons.Rounded.MusicNote else Icons.Rounded.Movie,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(20.dp),
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (item.codecHint.isNotBlank()) {
-                    CodecBadge(label = item.codecHint, style = CodecBadgeStyle.STANDARD)
-                }
-                if (item.durationMs > 0L) {
-                    Text(
-                        text = MediaFormatUtils.formatDuration(item.durationMs),
-                        style = TabularMonoStyle,
-                        color = scheme.onSurfaceVariant,
-                    )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (item.codecHint.isNotBlank()) {
+                        CodecBadge(label = item.codecHint, style = CodecBadgeStyle.STANDARD)
+                    }
+                    if (item.durationMs > 0L) {
+                        Text(
+                            text = MediaFormatUtils.formatDuration(item.durationMs),
+                            style = TabularMonoStyle,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-        }
-        if (onRemove != null) {
-            IconButton(onClick = onRemove, modifier = Modifier.size(30.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Remove from history",
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
+            if (onRemove != null) {
+                IconButton(onClick = onRemove, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Remove from history",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -1284,14 +1823,13 @@ private fun NetworkShareEditorDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         NetworkProtocol.entries.forEach { p ->
-                            GlassPillButton(
+                            TactileClayChip(
+                                label = p.label,
+                                selected = protocol == p,
                                 onClick = {
                                     protocol = p
                                     portText = p.defaultPort.toString()
                                 },
-                                text = p.label,
-                                selected = protocol == p,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
                             )
                         }
                     }

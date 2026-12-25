@@ -1,9 +1,13 @@
+import com.android.build.api.variant.FilterConfiguration
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
+
+val baseVersionCode = 2
 
 android {
     namespace = "dev.solus.aperture"
@@ -14,12 +18,21 @@ android {
         applicationId = "dev.solus.aperture"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = baseVersionCode
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
         }
     }
 
@@ -64,10 +77,32 @@ android {
 
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/LICENSE*",
+                "/META-INF/NOTICE*",
+            )
         }
         jniLibs {
-            useLegacyPackaging = false
+            // Required for youtubedl-android executable python/ffmpeg binaries and shrinks libvlc.so
+            useLegacyPackaging = true
+        }
+    }
+}
+
+val abiVersionOffsets = mapOf(
+    "armeabi-v7a" to 1,
+    "arm64-v8a" to 2,
+)
+
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val abiFilter = output.filters.find {
+                it.filterType == FilterConfiguration.FilterType.ABI
+            }?.identifier
+            val offset = abiVersionOffsets[abiFilter] ?: 0
+            output.versionCode.set(baseVersionCode * 10 + offset)
         }
     }
 }
@@ -100,6 +135,8 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
 
     implementation(libs.libvlc.all)
+    implementation(libs.youtubedl.android.library)
+    implementation(libs.youtubedl.android.ffmpeg)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

@@ -1,7 +1,6 @@
 package dev.solus.aperture.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,26 +11,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import dev.solus.aperture.theme.ApertureCornerShapes
+import dev.solus.aperture.theme.TactileClayButton
 import dev.solus.aperture.theme.apertureColors
+import dev.solus.aperture.theme.tactileClaySurface
 
 /**
- * Centered editorial empty-state card with glowing cinema emblem, clear messaging,
- * and optional primary / secondary calls to action.
+ * Centered editorial empty-state view featuring a sculpted tactile clay medallion emblem,
+ * clear messaging, and optional extruded clay primary / secondary calls to action.
  */
 @Composable
 fun EmptyStateView(
@@ -57,17 +54,23 @@ fun EmptyStateView(
     ) {
         Box(
             modifier = Modifier
-                .size(84.dp)
-                .clip(CircleShape)
+                .tactileClaySurface(
+                    shape = CircleShape,
+                    containerColor = scheme.surfaceContainerHigh,
+                    extrusionColor = extended.clayExtrusion,
+                    highlightColor = extended.clayHighlight,
+                    shadowColor = extended.clayShadow,
+                    extrusionDepth = 5.dp,
+                )
+                .size(86.dp)
                 .background(
                     brush = Brush.radialGradient(
                         colors = listOf(
                             extended.accentGlow.copy(alpha = 0.55f),
-                            scheme.surfaceContainerHigh,
+                            Color.Transparent,
                         ),
                     ),
-                )
-                .border(width = 1.dp, color = extended.cardBorder, shape = CircleShape),
+                ),
             contentAlignment = Alignment.Center,
         ) {
             if (showApertureEmblem) {
@@ -109,28 +112,22 @@ fun EmptyStateView(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (actionLabel != null && onAction != null) {
-                    Button(
+                    TactileClayButton(
                         onClick = onAction,
-                        shape = ApertureCornerShapes.Pill,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = scheme.primary,
-                            contentColor = scheme.onPrimary,
-                        ),
-                    ) {
-                        Text(text = actionLabel, style = MaterialTheme.typography.labelLarge)
-                    }
+                        text = actionLabel,
+                        containerColor = scheme.primary,
+                        contentColor = scheme.onPrimary,
+                        extrusionDepth = 4.dp,
+                    )
                 }
                 if (secondaryActionLabel != null && onSecondaryAction != null) {
-                    OutlinedButton(
+                    TactileClayButton(
                         onClick = onSecondaryAction,
-                        shape = ApertureCornerShapes.Pill,
-                    ) {
-                        Text(
-                            text = secondaryActionLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = scheme.primary,
-                        )
-                    }
+                        text = secondaryActionLabel,
+                        containerColor = scheme.surfaceContainerHigh,
+                        contentColor = scheme.primary,
+                        extrusionDepth = 3.dp,
+                    )
                 }
             }
         }

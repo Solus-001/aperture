@@ -90,17 +90,19 @@ class LibVlcEngine(
     private var metadataRefreshJob: Job? = null
 
     private val _state = MutableStateFlow(
-        PlayerUiState(libVlcVersion = queryLibVlcVersionSafe()),
+        PlayerUiState(libVlcVersion = DEFAULT_LIBVLC_VERSION),
     )
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     val libVlcVersion: String
-        get() = _state.value.libVlcVersion.ifBlank { queryLibVlcVersionSafe() }
+        get() = _state.value.libVlcVersion.ifBlank { DEFAULT_LIBVLC_VERSION }
 
     /**
      * Initializes (or re-initializes if engine-level options changed) the native LibVLC engine.
+     * Pre-flights native libraries via [LibVlcNativeLoader] so `LibVLC.loadLibraries()` can never
+     * call `System.exit(1)` and crash the process.
      */
-    fun ensureInitialized(prefs: UserPreferences, forceRebuild: Boolean = false) {
+    fun ensureInitialized(prefs: UserPreferences, forceRebuild: Boolean = false): Boolean {
         currentPrefs = prefs
         lastAppliedBoostEnabled = prefs.audioBoostEnabled
         val targetSignature = EngineConfigSignature.from(prefs)
@@ -112,14 +114,32 @@ class LibVlcEngine(
             mediaPlayer?.isReleased == true ||
             (engineConfigSignature != null && engineConfigSignature != targetSignature && !_state.value.isPlaying)
 
-        if (!needsRebuild) return
+        if (!needsRebuild) return true
+
+        if (!LibVlcNativeLoader.ensureLoaded()) {
+            val errMsg = LibVlcNativeLoader.errorMessage ?: "LibVLC native library could not be loaded."
+            _state.update { it.copy(errorMessage = errMsg, isPlaying = false, isBuffering = false) }
+            onError(errMsg)
+            return false
+        }
 
         val previousLayout = attachedLayout
         releaseNativeObjectsOnly()
 
         val options = buildLibVlcOptions(prefs, debugLogging = BuildConfig.DEBUG)
-        val createdVlc = LibVLC(appContext, options)
-        val createdPlayer = MediaPlayer(createdVlc)
+        val createdVlc = runCatching { LibVLC(appContext, options) }.getOrElse { err ->
+            val errMsg = err.localizedMessage ?: "Failed to initialize LibVLC engine."
+            _state.update { it.copy(errorMessage = errMsg, isPlaying = false, isBuffering = false) }
+            onError(errMsg)
+            return false
+        }
+        val createdPlayer = runCatching { MediaPlayer(createdVlc) }.getOrElse { err ->
+            runCatching { if (!createdVlc.isReleased) createdVlc.release() }
+            val errMsg = err.localizedMessage ?: "Failed to create LibVLC MediaPlayer."
+            _state.update { it.copy(errorMessage = errMsg, isPlaying = false, isBuffering = false) }
+            onError(errMsg)
+            return false
+        }
 
         libVlc = createdVlc
         mediaPlayer = createdPlayer
@@ -137,13 +157,14 @@ class LibVlcEngine(
         applyEffectiveVolumeInternal(_state.value.volumePercent)
         onPlayerInstanceChanged(createdPlayer)
 
-        val version = queryLibVlcVersionSafe()
+        val version = queryLibVlcVersionAfterInit()
         _state.update {
             it.copy(
                 libVlcVersion = version,
                 codecMetadata = it.codecMetadata.copy(libVlcVersion = version),
             )
         }
+        return true
     }
 
     fun updatePreferences(prefs: UserPreferences) {
@@ -198,9 +219,12 @@ class LibVlcEngine(
         prefs: UserPreferences,
         startPositionMs: Long = 0L,
         audioOnly: Boolean = false,
+        httpHeaders: Map<String, String> = emptyMap(),
+        companionAudioUrl: String? = null,
+        subtitleUrls: Map<String, String> = emptyMap(),
     ) {
         currentPrefs = prefs
-        ensureInitialized(prefs)
+        if (!ensureInitialized(prefs)) return
         val vlc = libVlc ?: return
         val mp = mediaPlayer ?: return
         if (vlc.isReleased || mp.isReleased) return
@@ -220,7 +244,15 @@ class LibVlcEngine(
             return
         }
 
-        configureMediaOptions(media, item, prefs, audioOnly)
+        configureMediaOptions(
+            media = media,
+            item = item,
+            prefs = prefs,
+            audioOnly = audioOnly,
+            httpHeaders = httpHeaders,
+            companionAudioUrl = companionAudioUrl,
+            subtitleUrls = subtitleUrls,
+        )
 
         pendingSeekMs = startPositionMs.coerceAtLeast(0L)
         savedVideoTrackId = -1
@@ -961,6 +993,9 @@ class LibVlcEngine(
         item: MediaItem,
         prefs: UserPreferences,
         audioOnly: Boolean,
+        httpHeaders: Map<String, String> = emptyMap(),
+        companionAudioUrl: String? = null,
+        subtitleUrls: Map<String, String> = emptyMap(),
     ) {
         when (prefs.hardwareAccelMode) {
             HardwareAccelMode.AUTO -> media.setHWDecoderEnabled(true, false)
@@ -994,6 +1029,36 @@ class LibVlcEngine(
             media.addOption(":live-caching=${prefs.networkCachingMs}")
             media.addOption(":http-reconnect")
         }
+
+        // Apply custom HTTP headers (e.g., from yt-dlp extracted streams)
+        httpHeaders.forEach { (rawKey, rawValue) ->
+            val value = rawValue.trim()
+            if (value.isEmpty()) return@forEach
+            when (rawKey.trim().lowercase(Locale.US)) {
+                "user-agent" -> media.addOption(":http-user-agent=$value")
+                "referer", "referrer" -> media.addOption(":http-referrer=$value")
+            }
+        }
+
+        // Attach companion adaptive DASH audio stream when video+audio are separate tracks
+        val audioSlave = companionAudioUrl?.trim().orEmpty()
+        if (audioSlave.isNotEmpty()) {
+            runCatching {
+                media.addSlave(IMedia.Slave(IMedia.Slave.Type.Audio, 4, audioSlave))
+            }
+        }
+
+        // Attach available remote subtitle streams (priority 2 = optional selectable track)
+        subtitleUrls.values
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(6)
+            .forEach { subUrl ->
+                runCatching {
+                    media.addSlave(IMedia.Slave(IMedia.Slave.Type.Subtitle, 2, subUrl))
+                }
+            }
     }
 
     private fun applyAspectRatioInternal(mode: AspectRatioMode) {
@@ -1207,11 +1272,12 @@ class LibVlcEngine(
         }
     }
 
-    private fun queryLibVlcVersionSafe(): String =
-        runCatching {
-            LibVLC.loadLibraries()
-            LibVLC.version().orEmpty()
-        }.getOrDefault("3.6.5")
+    private fun queryLibVlcVersionAfterInit(): String {
+        if (!LibVlcNativeLoader.isLoaded) return DEFAULT_LIBVLC_VERSION
+        return runCatching {
+            LibVLC.version()?.takeIf { it.isNotBlank() } ?: DEFAULT_LIBVLC_VERSION
+        }.getOrDefault(DEFAULT_LIBVLC_VERSION)
+    }
 
     private data class EngineConfigSignature(
         val hardwareAccelMode: HardwareAccelMode,
@@ -1242,6 +1308,8 @@ class LibVlcEngine(
     }
 
     companion object {
+        const val DEFAULT_LIBVLC_VERSION = "3.6.5"
+
         private val NETWORK_SCHEMES = setOf(
             "http", "https", "rtsp", "rtmp", "rtmps", "mms", "mmsh",
             "smb", "ftp", "ftps", "sftp", "udp", "rtp", "dav", "davs",

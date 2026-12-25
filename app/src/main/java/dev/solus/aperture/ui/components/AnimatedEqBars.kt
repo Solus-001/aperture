@@ -86,6 +86,7 @@ fun AnimatedEqBars(
     }
 
     Canvas(modifier = modifier.size(width = width, height = height)) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
         val count = levels.size
         val gap = size.width * 0.14f
         val barWidth = (size.width - gap * (count - 1)) / count

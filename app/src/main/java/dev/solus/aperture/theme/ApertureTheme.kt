@@ -49,19 +49,26 @@ fun applyAmoledBlack(scheme: ColorScheme): ColorScheme = scheme.copy(
     surfaceDim = Color.Black,
     surfaceContainerLowest = Color.Black,
     surfaceContainerLow = Color(0xFF0A0A0D),
-    surfaceContainer = Color(0xFF121217),
-    surfaceContainerHigh = Color(0xFF1A1A21),
-    surfaceContainerHighest = Color(0xFF24242E),
-    surfaceVariant = Color(0xFF16161C),
+    surfaceContainer = Color(0xFF131319),
+    surfaceContainerHigh = Color(0xFF1B1B23),
+    surfaceContainerHighest = Color(0xFF252530),
+    surfaceVariant = Color(0xFF17171E),
 )
 
 /**
- * Adapts [ApertureExtendedColors] for OLED pure-black backgrounds with crisp hairline dividers.
+ * Adapts [ApertureExtendedColors] for OLED pure-black backgrounds with crisp hairline dividers
+ * and subtly legible extruded rims (`#1B1B24` / `#282834`, never muddy).
  */
 fun applyAmoledBlack(extended: ApertureExtendedColors): ApertureExtendedColors = extended.copy(
-    glassSurface = Color(0xE008080B),
-    cardBorder = Color(0x8C2A2A35),
+    glassSurface = Color(0xE00A0A0E),
+    cardBorder = Color(0x992C2C38),
     playerScrim = Color(0xCC000000),
+    clayHighlight = Color(0xB82E2E3C),
+    clayShadow = Color(0xB8000000),
+    clayExtrusion = Color(0xFF1B1B24),
+    clayWellBg = Color(0xFF09090D),
+    clayWellShadow = Color(0xD9000000),
+    claySpecular = Color(0x2BFFFFFF),
 )
 
 /**
@@ -72,6 +79,7 @@ fun applyAmoledBlack(extended: ApertureExtendedColors): ApertureExtendedColors =
  * - 15 handcrafted built-in themes (Gruvbox, Catppuccin, Tokyo Night, Rosé Pine, Nord, Dracula,
  *   Kanagawa Wave, Everforest Dark)
  * - OLED Pure Black mode for any dark theme
+ * - Tactile Extrusion Claymorphism surfaces, sculpted buttons, and concave wells
  * - Liquid-smooth animated color morphing across theme switches (respecting [reduceMotion])
  * - Automatic system status & navigation bar light/dark icon synchronization
  */
@@ -82,6 +90,7 @@ fun ApertureTheme(
     amoledBlack: Boolean = false,
     reduceMotion: Boolean = false,
     hapticsEnabled: Boolean = true,
+    tactileClayEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -92,10 +101,13 @@ fun ApertureTheme(
     val rawExtended: ApertureExtendedColors
 
     if (themeId == ThemeId.MATERIAL_YOU) {
+        val fallbackScheme = if (isDark) MaterialYouFallbackDarkScheme else MaterialYouFallbackLightScheme
         val dynamicScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            runCatching {
+                if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }.getOrDefault(fallbackScheme)
         } else {
-            if (isDark) MaterialYouFallbackDarkScheme else MaterialYouFallbackLightScheme
+            fallbackScheme
         }
         rawScheme = dynamicScheme
         rawExtended = deriveExtendedColors(dynamicScheme, isDark)
@@ -123,10 +135,12 @@ fun ApertureTheme(
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = view.context.findActivity()?.window ?: return@SideEffect
-            val insetsController = WindowCompat.getInsetsController(window, view)
-            insetsController.isAppearanceLightStatusBars = !isDark
-            insetsController.isAppearanceLightNavigationBars = !isDark
+            runCatching {
+                val window = view.context.findActivity()?.window ?: return@runCatching
+                val insetsController = WindowCompat.getInsetsController(window, view)
+                insetsController.isAppearanceLightStatusBars = !isDark
+                insetsController.isAppearanceLightNavigationBars = !isDark
+            }
         }
     }
 
@@ -135,6 +149,7 @@ fun ApertureTheme(
         LocalReduceMotion provides reduceMotion,
         LocalHapticsEnabled provides hapticsEnabled,
         LocalIsDarkTheme provides isDark,
+        LocalTactileClayEnabled provides tactileClayEnabled,
     ) {
         MaterialTheme(
             colorScheme = animatedScheme,
@@ -211,6 +226,12 @@ private fun animateExtendedColors(target: ApertureExtendedColors): ApertureExten
         eqBarStart = animateColorToken(target.eqBarStart, "eqBarStart"),
         eqBarEnd = animateColorToken(target.eqBarEnd, "eqBarEnd"),
         playerScrim = animateColorToken(target.playerScrim, "playerScrim"),
+        clayHighlight = animateColorToken(target.clayHighlight, "clayHighlight"),
+        clayShadow = animateColorToken(target.clayShadow, "clayShadow"),
+        clayExtrusion = animateColorToken(target.clayExtrusion, "clayExtrusion"),
+        clayWellBg = animateColorToken(target.clayWellBg, "clayWellBg"),
+        clayWellShadow = animateColorToken(target.clayWellShadow, "clayWellShadow"),
+        claySpecular = animateColorToken(target.claySpecular, "claySpecular"),
     )
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

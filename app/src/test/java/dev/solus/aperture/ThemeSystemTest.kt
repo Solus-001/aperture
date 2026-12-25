@@ -11,6 +11,9 @@ import dev.solus.aperture.theme.MaterialYouFallbackLightScheme
 import dev.solus.aperture.theme.ThemeFamily
 import dev.solus.aperture.theme.applyAmoledBlack
 import dev.solus.aperture.theme.builtInThemePalette
+import dev.solus.aperture.theme.deriveClayExtrusionFor
+import dev.solus.aperture.theme.deriveClayHighlightFor
+import dev.solus.aperture.theme.deriveClayTokens
 import dev.solus.aperture.theme.deriveExtendedColors
 import dev.solus.aperture.theme.descriptor
 import dev.solus.aperture.theme.resolveIsDarkTheme
@@ -253,6 +256,57 @@ class ThemeSystemTest {
             "Material You fallback WCAG AA contrast failures:\n${failures.joinToString("\n")}",
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun tactileClayTokensAreCalibratedAcrossAllThemesAndAmoledMode() {
+        fun assertAllSixClayTokensValid(label: String, ext: dev.solus.aperture.theme.ApertureExtendedColors) {
+            assertTrue("$label clayHighlight alpha > 0", ext.clayHighlight.alpha > 0f)
+            assertTrue("$label clayShadow alpha > 0", ext.clayShadow.alpha > 0f)
+            assertTrue("$label clayExtrusion alpha > 0", ext.clayExtrusion.alpha > 0f)
+            assertTrue("$label clayWellBg alpha > 0", ext.clayWellBg.alpha > 0f)
+            assertTrue("$label clayWellShadow alpha > 0", ext.clayWellShadow.alpha > 0f)
+            assertTrue("$label claySpecular alpha > 0", ext.claySpecular.alpha > 0f)
+        }
+
+        // Material You dark & light fallbacks
+        val myDarkExt = deriveExtendedColors(MaterialYouFallbackDarkScheme, isDark = true)
+        val myLightExt = deriveExtendedColors(MaterialYouFallbackLightScheme, isDark = false)
+        assertAllSixClayTokensValid("MaterialYouFallbackDark", myDarkExt)
+        assertAllSixClayTokensValid("MaterialYouFallbackLight", myLightExt)
+        assertAllSixClayTokensValid("MaterialYouFallbackDark OLED", applyAmoledBlack(myDarkExt))
+
+        // All 15 handcrafted built-in themes + OLED Pure Black on all 12 dark themes
+        ThemeId.builtInThemes.forEach { id ->
+            val palette = builtInThemePalette(id)
+            val ext = palette.extended
+            val derived = deriveClayTokens(palette.colorScheme, palette.isDark)
+
+            assertEquals("$id clayHighlight should match derived token", derived.highlight, ext.clayHighlight)
+            assertEquals("$id clayShadow should match derived token", derived.shadow, ext.clayShadow)
+            assertEquals("$id clayExtrusion should match derived token", derived.extrusion, ext.clayExtrusion)
+            assertEquals("$id clayWellBg should match derived token", derived.wellBg, ext.clayWellBg)
+            assertEquals("$id clayWellShadow should match derived token", derived.wellShadow, ext.clayWellShadow)
+            assertEquals("$id claySpecular should match derived token", derived.specular, ext.claySpecular)
+            assertAllSixClayTokensValid(id.name, ext)
+
+            if (palette.isDark) {
+                val amoledExt = applyAmoledBlack(ext)
+                assertAllSixClayTokensValid("${id.name} OLED", amoledExt)
+                assertNotEquals("$id OLED clayExtrusion stays distinct from transparent", Color.Transparent, amoledExt.clayExtrusion)
+                assertNotEquals("$id OLED clayWellBg stays distinct from transparent", Color.Transparent, amoledExt.clayWellBg)
+            }
+        }
+
+        // Dynamic button/card extrusion & highlight helpers
+        val primary = Color(0xFF7AA2F7)
+        val darkExt = deriveClayExtrusionFor(primary, isDark = true)
+        val lightExt = deriveClayExtrusionFor(primary, isDark = false)
+        assertTrue(relativeLuminance(darkExt) < relativeLuminance(primary))
+        assertTrue(relativeLuminance(lightExt) < relativeLuminance(primary))
+        assertTrue(deriveClayHighlightFor(primary, isDark = true).alpha > 0f)
+        assertEquals(Color.Transparent, deriveClayExtrusionFor(Color.Transparent, isDark = true))
+        assertEquals(Color.Transparent, deriveClayHighlightFor(Color.Transparent, isDark = false))
     }
 
     private fun wcagContrastRatio(foreground: Color, background: Color): Double {

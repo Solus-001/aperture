@@ -93,6 +93,7 @@ import dev.solus.aperture.domain.model.MediaFormatUtils
 import dev.solus.aperture.domain.model.PlayerUiState
 import dev.solus.aperture.theme.ApertureCornerShapes
 import dev.solus.aperture.theme.TabularMonoStyle
+import dev.solus.aperture.theme.TactileClayIconButton
 import dev.solus.aperture.theme.TimecodeDisplayStyle
 import dev.solus.aperture.theme.apertureColors
 import dev.solus.aperture.ui.components.CodecBadge
@@ -450,7 +451,7 @@ fun VideoPlayerOverlay(
                 )
 
                 Box(contentAlignment = Alignment.Center) {
-                    GlassIconButton(
+                    TactileClayIconButton(
                         icon = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (uiState.isPlaying) "Pause" else "Play",
                         onClick = {
@@ -458,15 +459,15 @@ fun VideoPlayerOverlay(
                             onTogglePlayPause()
                         },
                         selected = true,
-                        onMediaOverlay = true,
-                        size = 68.dp,
+                        size = 70.dp,
                         iconSize = 36.dp,
+                        extrusionDepth = 4.5.dp,
                     )
                     if (uiState.isBuffering) {
                         CircularProgressIndicator(
                             color = Color.White,
                             strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(76.dp),
+                            modifier = Modifier.size(80.dp),
                         )
                     }
                 }
@@ -818,13 +819,20 @@ fun CinemaSeekBar(
                 .fillMaxWidth()
                 .height(28.dp),
         ) {
+            if (size.width <= 0f || size.height <= 0f) return@Canvas
             val cy = size.height / 2f
-            val trackH = if (isScrubbing) 6.dp.toPx() else 4.dp.toPx()
+            val trackH = if (isScrubbing) 7.dp.toPx() else 5.dp.toPx()
             val radius = CornerRadius(trackH / 2f, trackH / 2f)
             val safeProgress = progress.coerceIn(0f, 1f)
             val safeBuffered = bufferedProgress.coerceIn(0f, 1f)
 
-            // Base track
+            // Recessed groove drop shadow + base track
+            drawRoundRect(
+                color = Color(0x66000000),
+                topLeft = Offset(0f, cy - trackH / 2f - 0.8.dp.toPx()),
+                size = Size(size.width, trackH + 1.6.dp.toPx()),
+                cornerRadius = radius,
+            )
             drawRoundRect(
                 color = trackColor,
                 topLeft = Offset(0f, cy - trackH / 2f),

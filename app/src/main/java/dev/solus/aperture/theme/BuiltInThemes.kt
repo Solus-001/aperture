@@ -1036,24 +1036,31 @@ private val MaterialYouFallbackDarkPalette = ThemePalette(
     isDark = true,
 )
 
+private fun ThemePalette.withCalibratedClay(): ThemePalette =
+    copy(extended = extended.withDerivedClay(colorScheme, isDark))
+
+private val CalibratedBuiltInPalettes: Map<ThemeId, ThemePalette> = mapOf(
+    ThemeId.MATERIAL_YOU to MaterialYouFallbackDarkPalette,
+    ThemeId.GRUVBOX_DARK to GruvboxDarkPalette.withCalibratedClay(),
+    ThemeId.GRUVBOX_LIGHT to GruvboxLightPalette.withCalibratedClay(),
+    ThemeId.CATPPUCCIN_MOCHA to CatppuccinMochaPalette.withCalibratedClay(),
+    ThemeId.CATPPUCCIN_MACCHIATO to CatppuccinMacchiatoPalette.withCalibratedClay(),
+    ThemeId.CATPPUCCIN_FRAPPE to CatppuccinFrappePalette.withCalibratedClay(),
+    ThemeId.CATPPUCCIN_LATTE to CatppuccinLattePalette.withCalibratedClay(),
+    ThemeId.TOKYO_NIGHT to TokyoNightPalette.withCalibratedClay(),
+    ThemeId.TOKYO_NIGHT_STORM to TokyoNightStormPalette.withCalibratedClay(),
+    ThemeId.ROSE_PINE to RosePinePalette.withCalibratedClay(),
+    ThemeId.ROSE_PINE_MOON to RosePineMoonPalette.withCalibratedClay(),
+    ThemeId.ROSE_PINE_DAWN to RosePineDawnPalette.withCalibratedClay(),
+    ThemeId.NORD to NordPalette.withCalibratedClay(),
+    ThemeId.DRACULA to DraculaPalette.withCalibratedClay(),
+    ThemeId.KANAGAWA_WAVE to KanagawaWavePalette.withCalibratedClay(),
+    ThemeId.EVERFOREST_DARK to EverforestDarkPalette.withCalibratedClay(),
+)
+
 /**
- * Resolves the handcrafted [ThemePalette] for any built-in [ThemeId].
+ * Resolves the handcrafted [ThemePalette] (including theme-calibrated clay tokens)
+ * for any built-in [ThemeId].
  */
-fun builtInThemePalette(themeId: ThemeId): ThemePalette = when (themeId) {
-    ThemeId.MATERIAL_YOU -> MaterialYouFallbackDarkPalette
-    ThemeId.GRUVBOX_DARK -> GruvboxDarkPalette
-    ThemeId.GRUVBOX_LIGHT -> GruvboxLightPalette
-    ThemeId.CATPPUCCIN_MOCHA -> CatppuccinMochaPalette
-    ThemeId.CATPPUCCIN_MACCHIATO -> CatppuccinMacchiatoPalette
-    ThemeId.CATPPUCCIN_FRAPPE -> CatppuccinFrappePalette
-    ThemeId.CATPPUCCIN_LATTE -> CatppuccinLattePalette
-    ThemeId.TOKYO_NIGHT -> TokyoNightPalette
-    ThemeId.TOKYO_NIGHT_STORM -> TokyoNightStormPalette
-    ThemeId.ROSE_PINE -> RosePinePalette
-    ThemeId.ROSE_PINE_MOON -> RosePineMoonPalette
-    ThemeId.ROSE_PINE_DAWN -> RosePineDawnPalette
-    ThemeId.NORD -> NordPalette
-    ThemeId.DRACULA -> DraculaPalette
-    ThemeId.KANAGAWA_WAVE -> KanagawaWavePalette
-    ThemeId.EVERFOREST_DARK -> EverforestDarkPalette
-}
+fun builtInThemePalette(themeId: ThemeId): ThemePalette =
+    CalibratedBuiltInPalettes[themeId] ?: MaterialYouFallbackDarkPalette

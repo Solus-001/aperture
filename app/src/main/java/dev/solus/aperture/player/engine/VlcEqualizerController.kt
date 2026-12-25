@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.MediaPlayer
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -67,7 +66,6 @@ class VlcEqualizerController(
     val state: StateFlow<EqualizerUiState> = _state.asStateFlow()
 
     init {
-        refreshNativeMetadata()
         scope.launch {
             combine(
                 preferencesRepository.preferencesFlow,
@@ -100,44 +98,48 @@ class VlcEqualizerController(
     }
 
     /**
-     * Loads native LibVLC band frequencies and built-in VLC preset catalog once native libraries
-     * are available, updating UI state and re-applying to the active player if attached.
+     * Loads native LibVLC band frequencies and built-in VLC preset catalog lazily on
+     * [Dispatchers.IO] once native libraries are safely pre-loaded via [LibVlcNativeLoader].
      */
     fun refreshNativeMetadata() {
-        val loaded = runCatching {
-            LibVLC.loadLibraries()
-            val count = MediaPlayer.Equalizer.getBandCount()
-            val freqs = if (count > 0) {
-                List(count) { idx -> MediaPlayer.Equalizer.getBandFrequency(idx) }
-            } else {
-                FALLBACK_FREQUENCIES
-            }
-            val presetCount = MediaPlayer.Equalizer.getPresetCount()
-            val presets = if (presetCount > 0) {
-                List(presetCount) { idx ->
-                    EqPresetInfo(
-                        index = idx,
-                        name = MediaPlayer.Equalizer.getPresetName(idx) ?: "Preset ${idx + 1}",
+        if (nativeReady) return
+        scope.launch(Dispatchers.IO) {
+            if (nativeReady) return@launch
+            if (!LibVlcNativeLoader.ensureLoaded()) return@launch
+            val loaded = runCatching {
+                val count = MediaPlayer.Equalizer.getBandCount()
+                val freqs = if (count > 0) {
+                    List(count) { idx -> MediaPlayer.Equalizer.getBandFrequency(idx) }
+                } else {
+                    FALLBACK_FREQUENCIES
+                }
+                val presetCount = MediaPlayer.Equalizer.getPresetCount()
+                val presets = if (presetCount > 0) {
+                    List(presetCount) { idx ->
+                        EqPresetInfo(
+                            index = idx,
+                            name = MediaPlayer.Equalizer.getPresetName(idx) ?: "Preset ${idx + 1}",
+                        )
+                    }
+                } else {
+                    FALLBACK_PRESETS
+                }
+                bandFrequencies = freqs
+                builtInPresets = presets
+                nativeReady = true
+                true
+            }.getOrDefault(false)
+
+            if (loaded) {
+                _state.update { current ->
+                    val levels = current.bands.map { it.levelDb }.ifEmpty { UserPreferences.DEFAULT_EQ_BANDS }
+                    current.copy(
+                        bands = buildBandInfos(bandFrequencies, normalizeBands(levels)),
+                        builtInPresets = builtInPresets,
                     )
                 }
-            } else {
-                FALLBACK_PRESETS
+                applyToAttachedPlayer(_state.value)
             }
-            bandFrequencies = freqs
-            builtInPresets = presets
-            nativeReady = true
-            true
-        }.getOrDefault(false)
-
-        if (loaded) {
-            _state.update { current ->
-                val levels = current.bands.map { it.levelDb }.ifEmpty { UserPreferences.DEFAULT_EQ_BANDS }
-                current.copy(
-                    bands = buildBandInfos(bandFrequencies, normalizeBands(levels)),
-                    builtInPresets = builtInPresets,
-                )
-            }
-            applyToAttachedPlayer(_state.value)
         }
     }
 
@@ -296,18 +298,22 @@ class VlcEqualizerController(
     }
 
     private fun readNativePresetValues(presetIndex: Int): Pair<Float, List<Float>> {
-        return runCatching {
-            val nativeEq = MediaPlayer.Equalizer.createFromPreset(presetIndex)
-            val preamp = nativeEq.preAmp.coerceIn(MIN_DB, MAX_DB)
-            val count = bandFrequencies.size
-            val bands = List(count) { idx -> nativeEq.getAmp(idx).coerceIn(MIN_DB, MAX_DB) }
-            preamp to bands
-        }.getOrElse {
+        if (LibVlcNativeLoader.isLoaded) {
+            runCatching {
+                val nativeEq = MediaPlayer.Equalizer.createFromPreset(presetIndex)
+                val preamp = nativeEq.preAmp.coerceIn(MIN_DB, MAX_DB)
+                val count = bandFrequencies.size
+                val bands = List(count) { idx -> nativeEq.getAmp(idx).coerceIn(MIN_DB, MAX_DB) }
+                return preamp to bands
+            }
+        }
+        return FALLBACK_PRESET_PROFILES.getOrElse(presetIndex) {
             0f to List(bandFrequencies.size) { 0f }
         }
     }
 
     private fun applyToAttachedPlayer(eqState: EqualizerUiState) {
+        if (!LibVlcNativeLoader.isLoaded) return
         val mp = attachedMediaPlayer ?: return
         if (mp.isReleased) return
         runCatching {
@@ -382,6 +388,27 @@ class VlcEqualizerController(
             EqPresetInfo(15, "Soft"),
             EqPresetInfo(16, "Soft rock"),
             EqPresetInfo(17, "Techno"),
+        )
+
+        private val FALLBACK_PRESET_PROFILES: List<Pair<Float, List<Float>>> = listOf(
+            12f to listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f), // Flat
+            12f to listOf(0f, 0f, 0f, 0f, 0f, 0f, -7.2f, -7.2f, -7.2f, -9.6f), // Classical
+            6f to listOf(0f, 0f, 8f, 5.6f, 5.6f, 5.6f, 3.2f, 0f, 0f, 0f), // Club
+            5f to listOf(9.6f, 7.2f, 2.4f, 0f, 0f, -5.6f, -7.2f, -7.2f, 0f, 0f), // Dance
+            5f to listOf(-8f, 9.6f, 9.6f, 5.6f, 1.6f, -4f, -8f, -10.4f, -11.2f, -11.2f), // Full bass
+            4f to listOf(7.2f, 5.6f, 0f, -7.2f, -4.8f, 1.6f, 8f, 11.2f, 12f, 12f), // Full bass & treble
+            3f to listOf(-9.6f, -9.6f, -9.6f, -4f, 2.4f, 11.2f, 16f, 16f, 16f, 16.8f), // Full treble
+            4f to listOf(4.8f, 11.2f, 5.6f, -3.2f, -2.4f, 1.6f, 4.8f, 9.6f, 12.8f, 14.4f), // Headphones
+            5f to listOf(10.4f, 10.4f, 5.6f, 5.6f, 0f, -4.8f, -4.8f, -4.8f, 0f, 0f), // Large Hall
+            7f to listOf(-4.8f, 0f, 4f, 5.6f, 5.6f, 5.6f, 4f, 2.4f, 2.4f, 2.4f), // Live
+            6f to listOf(7.2f, 7.2f, 0f, 0f, 0f, 0f, 0f, 0f, 7.2f, 7.2f), // Party
+            6f to listOf(-1.6f, 4.8f, 7.2f, 8f, 5.6f, 0f, -2.4f, -2.4f, -1.6f, -1.6f), // Pop
+            8f to listOf(0f, 0f, 0f, -5.6f, 0f, 6.4f, 6.4f, 0f, 0f, 0f), // Reggae
+            5f to listOf(8f, 4.8f, -5.6f, -8f, -3.2f, 4f, 8.8f, 11.2f, 11.2f, 11.2f), // Rock
+            6f to listOf(-2.4f, -4.8f, -4f, 0f, 4f, 5.6f, 8.8f, 9.6f, 11.2f, 9.6f), // Ska
+            5f to listOf(4.8f, 1.6f, 0f, -2.4f, 0f, 4f, 8f, 9.6f, 11.2f, 12f), // Soft
+            7f to listOf(4f, 4f, 2.4f, 0f, -4f, -5.6f, -3.2f, 0f, 2.4f, 8.8f), // Soft rock
+            5f to listOf(8f, 5.6f, 0f, -5.6f, -4.8f, 0f, 8f, 9.6f, 9.6f, 8.8f), // Techno
         )
 
         fun formatFrequencyLabel(hz: Float): String = when {

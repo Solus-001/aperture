@@ -1,7 +1,6 @@
 package dev.solus.aperture.ui.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,9 +15,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -38,16 +36,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.solus.aperture.player.engine.PlayerController
 import dev.solus.aperture.player.ui.EqualizerPanel
-import dev.solus.aperture.theme.ApertureCornerShapes
+import dev.solus.aperture.theme.TactileClayCard
+import dev.solus.aperture.theme.TactileClayIconButton
 import dev.solus.aperture.theme.apertureColors
 import dev.solus.aperture.ui.components.CodecBadge
 import dev.solus.aperture.ui.components.CodecBadgeStyle
-import dev.solus.aperture.ui.components.GlassIconButton
 import dev.solus.aperture.ui.components.SectionHeader
 
 /**
  * Full-screen Equalizer & Audio Craft workbench hosting LibVLC's interactive 10-band
- * [EqualizerPanel] alongside software audio boost (up to 200%) and headset behavior controls.
+ * [EqualizerPanel] alongside software audio boost (up to 200%) and headset behavior controls,
+ * sculpted in Tactile Extrusion Claymorphism.
  */
 @Composable
 fun EqualizerScreen(
@@ -76,10 +75,10 @@ fun EqualizerScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            GlassIconButton(
+            TactileClayIconButton(
+                onClick = onNavigateBack,
                 icon = Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = "Back",
-                onClick = onNavigateBack,
                 size = 40.dp,
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -118,13 +117,10 @@ fun EqualizerScreen(
         ) {
             // Interactive 10-band LibVLC Equalizer Panel
             item(key = "eq_panel") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(ApertureCornerShapes.Card)
-                        .background(scheme.surfaceContainer)
-                        .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card)
-                        .padding(14.dp),
+                TactileClayCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    extrusionDepth = 4.5.dp,
+                    contentPadding = PaddingValues(14.dp),
                 ) {
                     EqualizerPanel(
                         eqState = eqState,
@@ -147,12 +143,9 @@ fun EqualizerScreen(
                         title = "Output & Headset Behavior",
                         icon = Icons.Rounded.GraphicEq,
                     )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(ApertureCornerShapes.Card)
-                            .background(scheme.surfaceContainer)
-                            .border(1.dp, extended.cardBorder, ApertureCornerShapes.Card),
+                    TactileClayCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        extrusionDepth = 4.dp,
                     ) {
                         EqToggleRow(
                             icon = Icons.AutoMirrored.Rounded.VolumeUp,

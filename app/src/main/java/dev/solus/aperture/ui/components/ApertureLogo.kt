@@ -131,8 +131,9 @@ fun ApertureLogo(
             .size(size)
             .semantics { contentDescription = "Aperture logo" },
     ) {
-        val center = Offset(this.size.width / 2f, this.size.height / 2f)
         val maxRadius = this.size.minDimension / 2f
+        if (maxRadius <= 0f) return@Canvas
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
         val outerRingRadius = maxRadius * 0.94f
         val bladeOuterRadius = maxRadius * 0.84f
         val bladeInnerRadius = maxRadius * 0.34f * ambientBreath * irisPulse.value

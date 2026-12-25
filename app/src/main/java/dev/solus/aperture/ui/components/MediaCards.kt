@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,8 +42,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,16 +61,22 @@ import dev.solus.aperture.domain.model.MediaType
 import dev.solus.aperture.domain.model.VideoFolder
 import dev.solus.aperture.theme.ApertureCornerShapes
 import dev.solus.aperture.theme.ApertureMotion
+import dev.solus.aperture.theme.LocalHapticsEnabled
+import dev.solus.aperture.theme.LocalIsDarkTheme
 import dev.solus.aperture.theme.LocalReduceMotion
+import dev.solus.aperture.theme.LocalTactileClayEnabled
 import dev.solus.aperture.theme.TabularMonoStyle
 import dev.solus.aperture.theme.apertureColors
 import dev.solus.aperture.theme.aperturePressScale
+import dev.solus.aperture.theme.deriveClayExtrusionFor
+import dev.solus.aperture.theme.deriveClayHighlightFor
+import dev.solus.aperture.theme.tactileClaySurface
 import java.util.Locale
 
 /**
  * Wide cinema card for the "Continue Watching" horizontal rail.
- * Displays a video frame thumbnail, remaining time pill, codec/resolution chips,
- * watched progress bar, and crisp title/folder caption.
+ * Displays a tactile extruded clay card with video frame thumbnail, remaining time pill,
+ * codec/resolution chips, watched progress bar, and crisp title/folder caption.
  */
 @Composable
 fun ContinueWatchingCard(
@@ -78,21 +87,42 @@ fun ContinueWatchingCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val isDark = LocalIsDarkTheme.current
+    val clayEnabled = LocalTactileClayEnabled.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
     Column(
         modifier = modifier
             .width(244.dp)
-            .aperturePressScale(interactionSource, pressedScale = 0.965f)
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(width = 1.dp, color = extended.cardBorder, shape = ApertureCornerShapes.Card)
+            .then(
+                if (!clayEnabled) {
+                    Modifier.aperturePressScale(interactionSource, pressedScale = 0.965f)
+                } else {
+                    Modifier
+                },
+            )
+            .tactileClaySurface(
+                shape = ApertureCornerShapes.Card,
+                containerColor = scheme.surfaceContainer,
+                extrusionColor = extended.clayExtrusion,
+                highlightColor = extended.clayHighlight,
+                shadowColor = extended.clayShadow,
+                extrusionDepth = 4.5.dp,
+                pressed = isPressed,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick,
-            ),
+            ) {
+                if (hapticsEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onClick()
+            },
     ) {
         Box(
             modifier = Modifier
@@ -154,7 +184,7 @@ fun ContinueWatchingCard(
                 }
             }
 
-            // Center-bottom subtle play glyph + remaining time badge
+            // Center-bottom extruded play glyph + remaining time badge
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -165,9 +195,15 @@ fun ContinueWatchingCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(scheme.primary),
+                        .tactileClaySurface(
+                            shape = CircleShape,
+                            containerColor = scheme.primary,
+                            extrusionColor = deriveClayExtrusionFor(scheme.primary, isDark),
+                            highlightColor = deriveClayHighlightFor(scheme.primary, isDark),
+                            shadowColor = Color.Black.copy(alpha = 0.45f),
+                            extrusionDepth = 2.5.dp,
+                        )
+                        .size(30.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -229,8 +265,8 @@ fun ContinueWatchingCard(
 }
 
 /**
- * 2-column grid video card with Coil frame thumbnail, resolution/codec badges,
- * duration pill, watched progress strip, favorite heart indicator, and overflow menu.
+ * 2-column grid video card with tactile extruded clay depth, Coil frame thumbnail,
+ * resolution/codec badges, duration pill, watched progress strip, favorite heart, and overflow menu.
  */
 @Composable
 fun VideoGridCard(
@@ -243,25 +279,42 @@ fun VideoGridCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val clayEnabled = LocalTactileClayEnabled.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.965f)
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(
-                width = if (isPlaying) 1.5.dp else 1.dp,
-                color = if (isPlaying) scheme.primary else extended.cardBorder,
+            .then(
+                if (!clayEnabled) {
+                    Modifier.aperturePressScale(interactionSource, pressedScale = 0.965f)
+                } else {
+                    Modifier
+                },
+            )
+            .tactileClaySurface(
                 shape = ApertureCornerShapes.Card,
+                containerColor = scheme.surfaceContainer,
+                extrusionColor = extended.clayExtrusion,
+                highlightColor = extended.clayHighlight,
+                shadowColor = extended.clayShadow,
+                extrusionDepth = 4.dp,
+                pressed = isPressed,
+                borderColor = if (isPlaying) scheme.primary else null,
             )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick,
-            ),
+            ) {
+                if (hapticsEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onClick()
+            },
     ) {
         Box(
             modifier = Modifier
@@ -419,8 +472,8 @@ fun VideoGridCard(
 }
 
 /**
- * Compact horizontal video list row with crisp 16:9 thumbnail, codec/resolution chips,
- * watched progress bar, favorite toggle, and overflow menu.
+ * Compact horizontal video list row with tactile extruded clay surface, crisp 16:9 thumbnail,
+ * codec/resolution chips, watched progress bar, favorite toggle, and overflow menu.
  */
 @Composable
 fun VideoListRow(
@@ -433,25 +486,48 @@ fun VideoListRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val clayEnabled = LocalTactileClayEnabled.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val containerColor = if (isPlaying) {
+        scheme.primaryContainer.copy(alpha = 0.34f)
+    } else {
+        scheme.surfaceContainer
+    }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.985f)
-            .clip(ApertureCornerShapes.Card)
-            .background(if (isPlaying) scheme.primaryContainer.copy(alpha = 0.28f) else scheme.surfaceContainer)
-            .border(
-                width = if (isPlaying) 1.5.dp else 1.dp,
-                color = if (isPlaying) scheme.primary.copy(alpha = 0.7f) else extended.cardBorder,
+            .then(
+                if (!clayEnabled) {
+                    Modifier.aperturePressScale(interactionSource, pressedScale = 0.985f)
+                } else {
+                    Modifier
+                },
+            )
+            .tactileClaySurface(
                 shape = ApertureCornerShapes.Card,
+                containerColor = containerColor,
+                extrusionColor = extended.clayExtrusion,
+                highlightColor = extended.clayHighlight,
+                shadowColor = extended.clayShadow,
+                extrusionDepth = 3.5.dp,
+                pressed = isPressed,
+                borderColor = if (isPlaying) scheme.primary.copy(alpha = 0.72f) else null,
             )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick,
-            )
+            ) {
+                if (hapticsEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onClick()
+            }
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -572,7 +648,7 @@ fun VideoListRow(
 }
 
 /**
- * Video folder card displaying preview frame, folder title, item count pill,
+ * Tactile extruded video folder card displaying preview frame, folder title, item count pill,
  * aggregate duration and disk size.
  */
 @Composable
@@ -583,21 +659,41 @@ fun FolderCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val clayEnabled = LocalTactileClayEnabled.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.98f)
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(width = 1.dp, color = extended.cardBorder, shape = ApertureCornerShapes.Card)
+            .then(
+                if (!clayEnabled) {
+                    Modifier.aperturePressScale(interactionSource, pressedScale = 0.98f)
+                } else {
+                    Modifier
+                },
+            )
+            .tactileClaySurface(
+                shape = ApertureCornerShapes.Card,
+                containerColor = scheme.surfaceContainer,
+                extrusionColor = extended.clayExtrusion,
+                highlightColor = extended.clayHighlight,
+                shadowColor = extended.clayShadow,
+                extrusionDepth = 3.5.dp,
+                pressed = isPressed,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick,
-            )
+            ) {
+                if (hapticsEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onClick()
+            }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -703,7 +799,7 @@ fun FolderCard(
 }
 
 /**
- * Audiophile track row with artwork, animated EQ indicator for active playback,
+ * Tactile extruded audiophile track row with artwork, animated EQ indicator for active playback,
  * format/codec pill (`FLAC`, `OPUS`, `MP3`, `AAC`), tabular duration, favorite heart, and overflow menu.
  */
 @Composable
@@ -719,40 +815,52 @@ fun AudioTrackRow(
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
     val reduceMotion = LocalReduceMotion.current
+    val clayEnabled = LocalTactileClayEnabled.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
     val rowBg by animateColorAsState(
         targetValue = if (isCurrentTrack) {
-            scheme.primaryContainer.copy(alpha = 0.30f)
+            scheme.primaryContainer.copy(alpha = 0.34f)
         } else {
             scheme.surfaceContainer
         },
         animationSpec = ApertureMotion.colorTween(reduceMotion),
         label = "audio_row_bg",
     )
-    val rowBorder by animateColorAsState(
-        targetValue = if (isCurrentTrack) {
-            scheme.primary.copy(alpha = 0.55f)
-        } else {
-            extended.cardBorder
-        },
-        animationSpec = ApertureMotion.colorTween(reduceMotion),
-        label = "audio_row_border",
-    )
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.985f)
-            .clip(ApertureCornerShapes.Card)
-            .background(rowBg)
-            .border(width = 1.dp, color = rowBorder, shape = ApertureCornerShapes.Card)
+            .then(
+                if (!clayEnabled) {
+                    Modifier.aperturePressScale(interactionSource, pressedScale = 0.985f)
+                } else {
+                    Modifier
+                },
+            )
+            .tactileClaySurface(
+                shape = ApertureCornerShapes.Card,
+                containerColor = rowBg,
+                extrusionColor = extended.clayExtrusion,
+                highlightColor = extended.clayHighlight,
+                shadowColor = extended.clayShadow,
+                extrusionDepth = 3.5.dp,
+                pressed = isPressed,
+                borderColor = if (isCurrentTrack) scheme.primary.copy(alpha = 0.62f) else null,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick,
-            )
+            ) {
+                if (hapticsEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onClick()
+            }
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -860,7 +968,7 @@ fun AudioTrackRow(
 }
 
 /**
- * Square album artwork card for the Audio Albums grid.
+ * Tactile extruded square album artwork card for the Audio Albums grid.
  */
 @Composable
 fun AlbumGridCard(
@@ -870,21 +978,41 @@ fun AlbumGridCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val clayEnabled = LocalTactileClayEnabled.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.965f)
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(width = 1.dp, color = extended.cardBorder, shape = ApertureCornerShapes.Card)
+            .then(
+                if (!clayEnabled) {
+                    Modifier.aperturePressScale(interactionSource, pressedScale = 0.965f)
+                } else {
+                    Modifier
+                },
+            )
+            .tactileClaySurface(
+                shape = ApertureCornerShapes.Card,
+                containerColor = scheme.surfaceContainer,
+                extrusionColor = extended.clayExtrusion,
+                highlightColor = extended.clayHighlight,
+                shadowColor = extended.clayShadow,
+                extrusionDepth = 4.dp,
+                pressed = isPressed,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick,
-            ),
+            ) {
+                if (hapticsEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onClick()
+            },
     ) {
         Box(
             modifier = Modifier
@@ -943,7 +1071,7 @@ fun AlbumGridCard(
 }
 
 /**
- * Sleek artist row with circular avatar artwork, album & track counts, and navigation chevron.
+ * Tactile extruded artist row with circular avatar artwork, album & track counts, and navigation chevron.
  */
 @Composable
 fun ArtistRow(
@@ -953,21 +1081,41 @@ fun ArtistRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val clayEnabled = LocalTactileClayEnabled.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .aperturePressScale(interactionSource, pressedScale = 0.985f)
-            .clip(ApertureCornerShapes.Card)
-            .background(scheme.surfaceContainer)
-            .border(width = 1.dp, color = extended.cardBorder, shape = ApertureCornerShapes.Card)
+            .then(
+                if (!clayEnabled) {
+                    Modifier.aperturePressScale(interactionSource, pressedScale = 0.985f)
+                } else {
+                    Modifier
+                },
+            )
+            .tactileClaySurface(
+                shape = ApertureCornerShapes.Card,
+                containerColor = scheme.surfaceContainer,
+                extrusionColor = extended.clayExtrusion,
+                highlightColor = extended.clayHighlight,
+                shadowColor = extended.clayShadow,
+                extrusionDepth = 3.5.dp,
+                pressed = isPressed,
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick,
-            )
+            ) {
+                if (hapticsEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onClick()
+            }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -2,9 +2,10 @@ package dev.solus.aperture.player.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,15 +51,22 @@ import dev.solus.aperture.domain.model.PlayerUiState
 import dev.solus.aperture.theme.ApertureCornerShapes
 import dev.solus.aperture.theme.ApertureMotion
 import dev.solus.aperture.theme.LocalHapticsEnabled
+import dev.solus.aperture.theme.LocalIsDarkTheme
 import dev.solus.aperture.theme.LocalReduceMotion
 import dev.solus.aperture.theme.TabularMonoStyle
+import dev.solus.aperture.theme.TactileClayIconButton
 import dev.solus.aperture.theme.apertureColors
+import dev.solus.aperture.theme.deriveClayExtrusionFor
+import dev.solus.aperture.theme.deriveClayHighlightFor
+import dev.solus.aperture.theme.tactileClaySurface
+import dev.solus.aperture.theme.tactileClayWell
 import dev.solus.aperture.ui.components.AnimatedEqBars
 import kotlin.math.roundToInt
 
 /**
- * Floating docked Mini-Player bar displayed above [dev.solus.aperture.ui.components.FloatingBottomBar]
- * while media is loaded. Supports horizontal swipe gestures to skip tracks and taps to expand.
+ * Floating Tactile Extrusion Claymorphism Mini-Player bar docked above
+ * [dev.solus.aperture.ui.components.FloatingBottomBar] while media is loaded.
+ * Supports horizontal swipe gestures to skip tracks, tactile press depression, and tap-to-expand.
  */
 @Composable
 fun MiniPlayerBar(
@@ -75,9 +81,13 @@ fun MiniPlayerBar(
     val item = uiState.currentItem ?: return
     val scheme = MaterialTheme.colorScheme
     val extended = MaterialTheme.apertureColors
+    val isDark = LocalIsDarkTheme.current
     val reduceMotion = LocalReduceMotion.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val haptic = LocalHapticFeedback.current
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     val animatedOffsetPx by animateFloatAsState(
@@ -86,13 +96,23 @@ fun MiniPlayerBar(
         label = "mini_player_swipe_offset",
     )
 
-    Surface(
+    val barShape = RoundedCornerShape(20.dp)
+    val barContainer = scheme.surfaceContainerHigh
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
             .offset { IntOffset(animatedOffsetPx.roundToInt(), 0) }
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, extended.glassBorder, RoundedCornerShape(18.dp))
+            .tactileClaySurface(
+                shape = barShape,
+                containerColor = barContainer,
+                extrusionColor = deriveClayExtrusionFor(barContainer, isDark),
+                highlightColor = deriveClayHighlightFor(barContainer, isDark),
+                shadowColor = extended.clayShadow,
+                extrusionDepth = 4.dp,
+                pressed = isPressed,
+            )
             .pointerInput(uiState.hasNext, uiState.hasPrevious) {
                 detectHorizontalDragGestures(
                     onHorizontalDrag = { change, dragAmount ->
@@ -119,26 +139,28 @@ fun MiniPlayerBar(
                     onDragCancel = { dragOffsetPx = 0f },
                 )
             }
-            .clickable(onClick = onExpand),
-        shape = RoundedCornerShape(18.dp),
-        color = extended.glassSurface,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onExpand,
+            ),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Artwork / Video Thumbnail
+                // Sculpted Artwork / Video Thumbnail Socket
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(ApertureCornerShapes.Thumbnail)
-                        .background(scheme.surfaceContainerHigh),
+                        .tactileClayWell(
+                            shape = ApertureCornerShapes.Thumbnail,
+                            wellColor = scheme.surfaceContainerHighest,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     val artModel = item.artworkUri ?: item.uri.takeIf { item.mediaType == MediaType.VIDEO }
@@ -147,7 +169,9 @@ fun MiniPlayerBar(
                             model = artModel,
                             contentDescription = item.title,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(ApertureCornerShapes.Thumbnail),
                         )
                     } else {
                         Icon(
@@ -199,27 +223,16 @@ fun MiniPlayerBar(
                     }
                 }
 
-                // Play/Pause
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(scheme.primary)
-                        .clickable {
-                            if (hapticsEnabled) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            onTogglePlayPause()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (uiState.isPlaying) "Pause" else "Play",
-                        tint = scheme.onPrimary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                // Tactile Extruded Clay Play/Pause Button
+                TactileClayIconButton(
+                    onClick = onTogglePlayPause,
+                    icon = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (uiState.isPlaying) "Pause" else "Play",
+                    size = 38.dp,
+                    iconSize = 20.dp,
+                    selected = true,
+                    extrusionDepth = 3.dp,
+                )
 
                 // Next
                 IconButton(
@@ -254,17 +267,23 @@ fun MiniPlayerBar(
                 }
             }
 
-            // Thin glowing playback progress line along bottom edge
+            // Sculpted recessed clay progress channel along bottom edge
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.5.dp)
-                    .background(extended.seekbarTrack),
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 6.dp)
+                    .height(4.dp)
+                    .tactileClayWell(
+                        shape = ApertureCornerShapes.Pill,
+                        wellColor = extended.clayWellBg,
+                    ),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(uiState.progressFraction.coerceIn(0f, 1f))
                         .fillMaxHeight()
+                        .clip(ApertureCornerShapes.Pill)
                         .background(extended.seekbarActive),
                 )
             }

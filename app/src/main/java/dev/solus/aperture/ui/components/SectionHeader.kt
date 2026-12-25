@@ -2,6 +2,8 @@ package dev.solus.aperture.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,18 +19,25 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.solus.aperture.theme.ApertureCornerShapes
+import dev.solus.aperture.theme.LocalTactileClayEnabled
 import dev.solus.aperture.theme.TabularMonoStyle
+import dev.solus.aperture.theme.apertureColors
+import dev.solus.aperture.theme.tactileClaySurface
+import dev.solus.aperture.theme.tactileClayWell
 
 /**
- * Cinema-editorial section header featuring a vertical theme accent bar or icon,
- * optional tabular count pill, optional subtitle, and trailing action button/slot.
+ * Cinema-editorial section header featuring a vertical theme accent bar or sculpted clay icon badge,
+ * optional recessed tabular count well, optional subtitle, and trailing tactile action pill.
  */
 @Composable
 fun SectionHeader(
@@ -42,6 +51,8 @@ fun SectionHeader(
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val extended = MaterialTheme.apertureColors
+    val clayEnabled = LocalTactileClayEnabled.current
 
     Row(
         modifier = modifier
@@ -56,16 +67,33 @@ fun SectionHeader(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = scheme.primary,
-                    modifier = Modifier.size(19.dp),
-                )
+                Box(
+                    modifier = if (clayEnabled) {
+                        Modifier
+                            .tactileClaySurface(
+                                shape = ApertureCornerShapes.Badge,
+                                containerColor = scheme.surfaceContainerHigh,
+                                extrusionColor = extended.clayExtrusion,
+                                highlightColor = extended.clayHighlight,
+                                extrusionDepth = 2.dp,
+                            )
+                            .size(28.dp)
+                    } else {
+                        Modifier.size(22.dp)
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(if (clayEnabled) 16.dp else 19.dp),
+                    )
+                }
             } else {
                 Box(
                     modifier = Modifier
-                        .width(3.dp)
+                        .width(3.5.dp)
                         .height(18.dp)
                         .clip(ApertureCornerShapes.Pill)
                         .background(scheme.primary),
@@ -87,9 +115,11 @@ fun SectionHeader(
                     if (count != null) {
                         Box(
                             modifier = Modifier
-                                .clip(ApertureCornerShapes.Pill)
-                                .background(scheme.surfaceContainerHigh)
-                                .padding(horizontal = 7.dp, vertical = 1.5.dp),
+                                .tactileClayWell(
+                                    shape = ApertureCornerShapes.Pill,
+                                    wellColor = if (clayEnabled) extended.clayWellBg else scheme.surfaceContainerHigh,
+                                )
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -115,11 +145,31 @@ fun SectionHeader(
         if (trailingContent != null) {
             trailingContent()
         } else if (actionLabel != null && onActionClick != null) {
+            val actionInteraction = remember { MutableInteractionSource() }
+            val actionPressed by actionInteraction.collectIsPressedAsState()
             Row(
                 modifier = Modifier
-                    .clip(ApertureCornerShapes.Pill)
-                    .clickable(onClick = onActionClick)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .then(
+                        if (clayEnabled) {
+                            Modifier.tactileClaySurface(
+                                shape = ApertureCornerShapes.Pill,
+                                containerColor = scheme.surfaceContainerHigh,
+                                extrusionColor = extended.clayExtrusion,
+                                highlightColor = extended.clayHighlight,
+                                extrusionDepth = 2.dp,
+                                pressed = actionPressed,
+                            )
+                        } else {
+                            Modifier.clip(ApertureCornerShapes.Pill)
+                        },
+                    )
+                    .clickable(
+                        interactionSource = actionInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onActionClick,
+                    )
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {

@@ -19,15 +19,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dev.solus.aperture.domain.model.MediaFormatUtils
 import dev.solus.aperture.domain.model.MediaType
+import dev.solus.aperture.domain.model.YtDlpUrlMatcher
 import dev.solus.aperture.domain.preferences.UserPreferences
 import dev.solus.aperture.theme.ApertureTheme
 import dev.solus.aperture.ui.navigation.ApertureNavHost
@@ -54,6 +58,7 @@ class MainActivity : ComponentActivity() {
     private var isInPipModeState by mutableStateOf(false)
     private val isVideoPlayerActiveFlow = MutableStateFlow(false)
     private var didRequestInitialPermissions = false
+    private var pipReceiverRegistered = false
 
     private val externalLaunchEvents = MutableSharedFlow<ExternalPlaybackTarget>(
         replay = 1,
@@ -86,45 +91,17 @@ class MainActivity : ComponentActivity() {
         registerPipReceiver()
         updatePermissionStateAndScan()
 
-        if (!hasMediaPermissionState && !didRequestInitialPermissions) {
-            didRequestInitialPermissions = true
-            requestRequiredPermissions()
-        }
-
-        // Keep system PiP RemoteActions & auto-enter state synchronized only when PiP inputs change
-        lifecycleScope.launch {
-            combine(
-                container.playerController.uiState,
-                container.preferencesRepository.preferencesFlow,
-                isVideoPlayerActiveFlow,
-            ) { playerState, prefs, videoActive ->
-                PipParamsSnapshot(
-                    isPlaying = playerState.isPlaying,
-                    width = playerState.codecMetadata.width,
-                    height = playerState.codecMetadata.height,
-                    autoPip = prefs.autoPipEnabled &&
-                        videoActive &&
-                        playerState.hasMedia &&
-                        !playerState.isAudioOnlyMode &&
-                        playerState.isPlaying,
-                )
-            }
-                .distinctUntilChanged()
-                .collect { snapshot ->
-                    updateSystemPipParams(
-                        isPlaying = snapshot.isPlaying,
-                        width = snapshot.width,
-                        height = snapshot.height,
-                        autoPip = snapshot.autoPip,
-                    )
-                }
-        }
-
-        handleIncomingIntent(intent)
-
         setContent {
             val preferences by container.preferencesRepository.preferencesFlow
                 .collectAsStateWithLifecycle(initialValue = UserPreferences())
+
+            // Defer initial runtime permission prompt until after first composition / SplashScreen exit
+            LaunchedEffect(Unit) {
+                if (!hasMediaPermissionState && !didRequestInitialPermissions) {
+                    didRequestInitialPermissions = true
+                    requestRequiredPermissions()
+                }
+            }
 
             ApertureTheme(
                 themeId = preferences.themeId,
@@ -132,6 +109,7 @@ class MainActivity : ComponentActivity() {
                 amoledBlack = preferences.amoledBlack,
                 reduceMotion = preferences.reduceMotion,
                 hapticsEnabled = preferences.hapticsEnabled,
+                tactileClayEnabled = preferences.tactileClayEnabled,
             ) {
                 ApertureNavHost(
                     container = container,
@@ -146,6 +124,39 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+
+        // Observe PiP params only after setContent and while Activity is STARTED
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(
+                    container.playerController.uiState,
+                    container.preferencesRepository.preferencesFlow,
+                    isVideoPlayerActiveFlow,
+                ) { playerState, prefs, videoActive ->
+                    PipParamsSnapshot(
+                        isPlaying = playerState.isPlaying,
+                        width = playerState.codecMetadata.width,
+                        height = playerState.codecMetadata.height,
+                        autoPip = prefs.autoPipEnabled &&
+                            videoActive &&
+                            playerState.hasMedia &&
+                            !playerState.isAudioOnlyMode &&
+                            playerState.isPlaying,
+                    )
+                }
+                    .distinctUntilChanged()
+                    .collect { snapshot ->
+                        updateSystemPipParams(
+                            isPlaying = snapshot.isPlaying,
+                            width = snapshot.width,
+                            height = snapshot.height,
+                            autoPip = snapshot.autoPip,
+                        )
+                    }
+            }
+        }
+
+        handleIncomingIntent(intent)
     }
 
     override fun onResume() {
@@ -192,7 +203,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        runCatching { unregisterReceiver(pipActionReceiver) }
+        if (pipReceiverRegistered) {
+            runCatching { unregisterReceiver(pipActionReceiver) }
+            pipReceiverRegistered = false
+        }
         super.onDestroy()
     }
 
@@ -228,7 +242,7 @@ class MainActivity : ComponentActivity() {
         }
 
     private fun requestRequiredPermissions() {
-        permissionLauncher.launch(requiredPermissions())
+        runCatching { permissionLauncher.launch(requiredPermissions()) }
     }
 
     private fun updatePermissionStateAndScan() {
@@ -241,7 +255,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // --- Incoming Media Intents (ACTION_VIEW / ACTION_SEND) ---
+    // --- Incoming Media & Share Intents (ACTION_VIEW / ACTION_SEND) ---
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
@@ -263,10 +277,17 @@ class MainActivity : ComponentActivity() {
                     return
                 }
                 val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
-                val extractedUrl = extractFirstUrl(sharedText)
-                if (extractedUrl != null) {
+                val extractedUrl = YtDlpUrlMatcher.extractFirstUrl(sharedText)
+                    ?: extractFallbackStreamUrl(sharedText)
+                    ?: return
+
+                if (YtDlpUrlMatcher.isSupportedWebMediaUrl(extractedUrl) ||
+                    YtDlpUrlMatcher.isResolvableHttpUrl(extractedUrl)
+                ) {
+                    externalLaunchEvents.tryEmit(ExternalPlaybackTarget.BrowseYtDlpResolve(extractedUrl))
+                } else {
                     container.playerController.playStreamUrl(extractedUrl)
-                    externalLaunchEvents.tryEmit(ExternalPlaybackTarget.VIDEO_PLAYER)
+                    externalLaunchEvents.tryEmit(ExternalPlaybackTarget.VideoPlayer)
                 }
             }
         }
@@ -274,6 +295,13 @@ class MainActivity : ComponentActivity() {
 
     private fun launchPlaybackFromUri(uri: Uri, mimeType: String?) {
         val uriString = uri.toString()
+
+        // Route web video links (YouTube, Vimeo, Twitch, etc.) straight into yt-dlp resolver
+        if (YtDlpUrlMatcher.isSupportedWebMediaUrl(uriString)) {
+            externalLaunchEvents.tryEmit(ExternalPlaybackTarget.BrowseYtDlpResolve(uriString))
+            return
+        }
+
         val scheme = uri.scheme?.lowercase()
         val isNetworkStream = scheme in setOf(
             "http", "https", "rtsp", "rtmp", "rtmps", "mms", "mmsh",
@@ -301,11 +329,11 @@ class MainActivity : ComponentActivity() {
         }
 
         externalLaunchEvents.tryEmit(
-            if (isAudio) ExternalPlaybackTarget.AUDIO_SHEET else ExternalPlaybackTarget.VIDEO_PLAYER,
+            if (isAudio) ExternalPlaybackTarget.AudioSheet else ExternalPlaybackTarget.VideoPlayer,
         )
     }
 
-    private fun extractFirstUrl(text: String): String? {
+    private fun extractFallbackStreamUrl(text: String): String? {
         if (text.isBlank()) return null
         val token = text.split(Regex("\\s+")).firstOrNull { candidate ->
             MediaFormatUtils.isValidStreamUrl(candidate)
@@ -321,12 +349,15 @@ class MainActivity : ComponentActivity() {
             addAction(ACTION_PIP_PREVIOUS)
             addAction(ACTION_PIP_NEXT)
         }
-        ContextCompat.registerReceiver(
-            this,
-            pipActionReceiver,
-            filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
+        pipReceiverRegistered = runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                pipActionReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            true
+        }.getOrDefault(false)
     }
 
     private fun enterVideoPictureInPicture() {
@@ -440,7 +471,6 @@ class MainActivity : ComponentActivity() {
     private fun computeSafePipRatio(width: Int, height: Int): Rational {
         if (width <= 0 || height <= 0) return Rational(16, 9)
         val ratio = width.toFloat() / height.toFloat()
-        // Android requires PiP aspect ratio strictly within [1/2.39, 2.39/1]
         return when {
             ratio > 2.35f -> Rational(235, 100)
             ratio < 0.45f -> Rational(45, 100)
